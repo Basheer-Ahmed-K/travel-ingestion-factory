@@ -1,0 +1,1 @@
+SELECT run_id, run_mode, status, started_at, ended_at FROM basheer_k.ops.pipeline_runs ORDER BY started_at DESC

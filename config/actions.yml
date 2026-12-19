@@ -1,0 +1,59 @@
+# Allow-listed operational actions. The AI may only *recommend* one of these ids.
+# Execution is deterministic, parameterised code - never model-generated SQL - and
+# anything that changes data requires a named human approver (recorded in ops.action_requests).
+
+actions:
+  ACKNOWLEDGE:
+    requires_approval: false
+    changes_data: false
+    description: Acknowledge the incident; no data change.
+  NOTIFY_SOURCE_OWNER:
+    requires_approval: false
+    changes_data: false
+    description: Record a notification to the source owner listed in the metadata registry.
+  ESCALATE_TO_OWNER:
+    requires_approval: false
+    changes_data: false
+    description: Escalate to the data owner when the evidence is insufficient for an automated fix.
+  RERUN_PIPELINE:
+    requires_approval: false
+    changes_data: true
+    description: Idempotent re-run of the factory (COPY INTO skips loaded files; MERGE is sequence-guarded).
+  APPROVE_SCHEMA_CHANGE:
+    requires_approval: true
+    changes_data: true
+    description: Promote new source columns into the Silver contract (ALTER TABLE ADD COLUMNS) for subsequent batches.
+  REPLAY_QUARANTINE_WITH_FIX:
+    requires_approval: true
+    changes_data: true
+    description: Apply an allow-listed correction to quarantined records and re-deliver them as a replay batch that is re-validated by the same rules.
+
+category_actions:
+  DATA_QUALITY: [REPLAY_QUARANTINE_WITH_FIX, NOTIFY_SOURCE_OWNER, ACKNOWLEDGE]
+  DUPLICATE_BATCH: [NOTIFY_SOURCE_OWNER, ACKNOWLEDGE]
+  SCHEMA_DRIFT: [APPROVE_SCHEMA_CHANGE, NOTIFY_SOURCE_OWNER, ACKNOWLEDGE]
+  FRESHNESS: [NOTIFY_SOURCE_OWNER, RERUN_PIPELINE, ESCALATE_TO_OWNER]
+  DEPENDENCY: [RERUN_PIPELINE, NOTIFY_SOURCE_OWNER, ESCALATE_TO_OWNER]
+  ANOMALY: [ACKNOWLEDGE, NOTIFY_SOURCE_OWNER, ESCALATE_TO_OWNER]
+  STEP_FAILURE: [RERUN_PIPELINE, ESCALATE_TO_OWNER]
+  RECONCILIATION: [ESCALATE_TO_OWNER, RERUN_PIPELINE]
+
+default_action:
+  DATA_QUALITY: NOTIFY_SOURCE_OWNER
+  DUPLICATE_BATCH: NOTIFY_SOURCE_OWNER
+  SCHEMA_DRIFT: APPROVE_SCHEMA_CHANGE
+  FRESHNESS: NOTIFY_SOURCE_OWNER
+  DEPENDENCY: RERUN_PIPELINE
+  ANOMALY: ESCALATE_TO_OWNER
+  STEP_FAILURE: RERUN_PIPELINE
+  RECONCILIATION: ESCALATE_TO_OWNER
+
+# Allow-listed value corrections usable by REPLAY_QUARANTINE_WITH_FIX.
+corrections:
+  bookings:
+    - id: STATUS_TYPO_CONFIRMD
+      description: "Map the known CRM export defect status 'CONFIRMD' to 'confirmed'"
+      column: status
+      from_value: CONFIRMD
+      to_value: confirmed
+      fixes_rule: BK_STATUS_DOMAIN

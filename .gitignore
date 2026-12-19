@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+.databricks/
+*.log
+.DS_Store
+deck/~$*.pptx
+# vendored into the app at deploy time by scripts/deploy_app.ps1
+app/factory/
+app/config/
+app/sql/

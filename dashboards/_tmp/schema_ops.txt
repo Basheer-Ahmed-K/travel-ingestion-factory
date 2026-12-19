@@ -1,0 +1,619 @@
+﻿databricks : TABLE: basheer_k.ops.pipeline_runs
+At line:2 char:195
++ ... 493a4ab98"; databricks experimental aitools tools discover-schema bas ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (TABLE: basheer_k.ops.pipeline_runs:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+----------------------------------------------------------------------
+COLUMNS:
+  run_id: string
+  run_mode: string
+  as_of: timestamp
+  triggered_by: string
+  executor: string
+  config_hash: string
+  started_at: timestamp
+  ended_at: timestamp
+  status: string
+  params: string
+  summary: string
+
+SAMPLE DATA:
+  Row 1:
+    run_id: run-20261219-061441-3790
+    run_mode: backfill
+    as_of: 2026-12-17T06:00:00.000Z
+    triggered_by: Basheer AhmedK
+    executor: warehouse
+    config_hash: c8ef304c7fd4f4e5
+    started_at: 2026-12-19T06:14:42.544Z
+    ended_at: 
+    status: RUNNING
+    params: {"inject_transient": {}, "sources": ["property_ref", "bookings", "booking_updates", "payments"], "ai": 
+false}
+    summary: 
+
+NULL COUNTS:
+  total_rows: 1
+  run_id_nulls: 0
+  run_mode_nulls: 0
+  as_of_nulls: 0
+  triggered_by_nulls: 0
+  executor_nulls: 0
+  config_hash_nulls: 0
+  started_at_nulls: 0
+  ended_at_nulls: 1
+  status_nulls: 0
+  params_nulls: 0
+  summary_nulls: 1
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.step_runs
+----------------------------------------------------------------------
+COLUMNS:
+  run_id: string
+  step_id: string
+  source_id: string
+  layer: string
+  attempt: int
+  status: string
+  error_class: string
+  error_message: string
+  started_at: timestamp
+  ended_at: timestamp
+  duration_s: double
+  rows_in: bigint
+  rows_out: bigint
+  metrics: string
+
+SAMPLE DATA:
+  Row 1:
+    run_id: run-20261219-061441-3790
+    step_id: bronze_ingest
+    source_id: booking_updates
+    layer: bronze
+    attempt: 1
+    status: SUCCEEDED
+    error_class: 
+    error_message: 
+    started_at: 2026-12-19T06:16:32.320Z
+    ended_at: 2026-12-19T06:16:40.725Z
+    duration_s: 8.41
+    rows_in: 9372
+    rows_out: 9372
+    metrics: {"rows_in": 9372, "rows_out": 9372, "rows_copied_this_attempt": 9372, "files_loaded": 33, "files": 
+["booking_updates_2026-11-14.json", "booking_updates_2026-11-15.json", "booking_updates_2026-11-16.json", 
+"booking_updates_2026-11-17.json", "booking_updates_2026-11-18.json", "booking_updates_2026-11-19.json", 
+"booking_updates_2026-11-20.json", "booking_updates_2026-11-21.json", "booking_updates_2026-11-22.json", 
+"booking_updates_2026-11-23.json", "booking_updates_2026-11-24.json", "booking_updates_2026-11-25.json", 
+"booking_updates_2026-11-26.json", "booking_updates_2026-11-27.json", "booking_updates_2026-11-28.json", 
+"booking_updates_2026-11-29.json", "booking_updates_2026-11-30.json", "booking_updates_2026-12-01.json", 
+"booking_updates_2026-12-02.json", "booking_updates_2026-12-03.json", "booking_updates_2026-12-04.json", 
+"booking_updates_2026-12-05.json", "booking_updates_2026-12-06.json", "booking_updates_2026-12-07.json", 
+"booking_updates_2026-12-08.json", "booking_updates_2026-12-09.json", "booking_updates_2026-12-10.json", 
+"booking_updates_2026-12-11.json", "booking_updates_2026-12-12.json", "booking_updates_2026-12-13.json", 
+"booking_updates_2026-12-14.json", "booking_updates_2026-12-15.json", "booking_updates_2026-12-16.json"], 
+"drift_columns": [], "missing_columns": []}
+  Row 2:
+    run_id: run-20261219-061441-3790
+    step_id: silver_merge
+    source_id: booking_updates
+    layer: silver
+    attempt: 1
+    status: SUCCEEDED
+    error_class: 
+    error_message: 
+    started_at: 2026-12-19T06:16:40.725Z
+    ended_at: 2026-12-19T06:17:10.007Z
+    duration_s: 29.28
+    rows_in: 9372
+    rows_out: 5486
+    metrics: {"rows_in": 9372, "rows_out": 5486, "pending_batches": 1, "files": 33, "conservation_ok": true, 
+"dispositions": {"inserted": 5486, "updated": 0, "unchanged": 0, "superseded": 3823, "duplicate_in_batch": 0, 
+"duplicate_replay": 0, "quarantined": 63}, "merge_inserted": 5486, "merge_updated": 0}
+  Row 3:
+    run_id: run-20261219-061441-3790
+    step_id: freshness_check
+    source_id: booking_updates
+    layer: quality
+    attempt: 1
+    status: SUCCEEDED
+    error_class: 
+    error_message: 
+    started_at: 2026-12-19T06:17:10.007Z
+    ended_at: 2026-12-19T06:17:14.226Z
+    duration_s: 4.22
+    rows_in: 
+    rows_out: 
+    metrics: {"status": "PASS", "latest_business_date": "2026-12-16", "expected_business_date": "2026-12-16", 
+"lag_hours": 6.0, "sla_hours": 26, "as_of": "2026-12-17 06:00:00"}
+  Row 4:
+    run_id: run-20261219-061441-3790
+    step_id: bronze_ingest
+    source_id: bookings
+    layer: bronze
+    attempt: 1
+    status: SUCCEEDED
+    error_class: 
+    error_message: 
+    started_at: 2026-12-19T06:15:46.103Z
+    ended_at: 2026-12-19T06:15:55.251Z
+    duration_s: 9.15
+    rows_in: 10915
+    rows_out: 10915
+    metrics: {"rows_in": 10915, "rows_out": 10915, "rows_copied_this_attempt": 10915, "files_loaded": 33, "files": 
+["bookings_2026-11-14.csv", "bookings_2026-11-15.csv", "bookings_2026-11-16.csv", "bookings_2026-11-17.csv", 
+"bookings_2026-11-18.csv", "bookings_2026-11-19.csv", "bookings_2026-11-20.csv", "bookings_2026-11-21.csv", 
+"bookings_2026-11-22.csv", "bookings_2026-11-23.csv", "bookings_2026-11-24.csv", "bookings_2026-11-25.csv", 
+"bookings_2026-11-26.csv", "bookings_2026-11-27.csv", "bookings_2026-11-28.csv", "bookings_2026-11-29.csv", 
+"bookings_2026-11-30.csv", "bookings_2026-12-01.csv", "bookings_2026-12-02.csv", "bookings_2026-12-03.csv", 
+"bookings_2026-12-04.csv", "bookings_2026-12-05.csv", "bookings_2026-12-06.csv", "bookings_2026-12-07.csv", 
+"bookings_2026-12-08.csv", "bookings_2026-12-09.csv", "bookings_2026-12-10.csv", "bookings_2026-12-11.csv", 
+"bookings_2026-12-12.csv", "bookings_2026-12-13.csv", "bookings_2026-12-14.csv", "bookings_2026-12-15.csv", 
+"bookings_2026-12-16.csv"], "drift_columns": [], "missing_columns": []}
+  Row 5:
+    run_id: run-20261219-061441-3790
+    step_id: silver_merge
+    source_id: bookings
+    layer: silver
+    attempt: 1
+    status: SUCCEEDED
+    error_class: 
+    error_message: 
+    started_at: 2026-12-19T06:15:55.252Z
+    ended_at: 2026-12-19T06:16:24.302Z
+    duration_s: 29.05
+    rows_in: 10915
+    rows_out: 10827
+    metrics: {"rows_in": 10915, "rows_out": 10827, "pending_batches": 1, "files": 33, "conservation_ok": true, 
+"dispositions": {"inserted": 10827, "updated": 0, "unchanged": 0, "superseded": 0, "duplicate_in_batch": 88, 
+"duplicate_replay": 0, "quarantined": 0}, "merge_inserted": 10827, "merge_updated": 0}
+
+NULL COUNTS:
+  total_rows: 9
+  run_id_nulls: 0
+  step_id_nulls: 0
+  source_id_nulls: 0
+  layer_nulls: 0
+  attempt_nulls: 0
+  status_nulls: 0
+  error_class_nulls: 9
+  error_message_nulls: 9
+  started_at_nulls: 0
+  ended_at_nulls: 0
+  duration_s_nulls: 0
+  rows_in_nulls: 3
+  rows_out_nulls: 3
+  metrics_nulls: 0
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.batch_metrics
+----------------------------------------------------------------------
+COLUMNS:
+  run_id: string
+  source_id: string
+  source_file: string
+  business_date: date
+  rows_total: bigint
+  inserted: bigint
+  updated: bigint
+  unchanged: bigint
+  superseded: bigint
+  duplicate_in_batch: bigint
+  duplicate_replay: bigint
+  quarantined: bigint
+  late_rows: bigint
+  warn_rows: bigint
+  avg_amount: double
+  sum_amount: double
+  quarantined_amount: double
+  duplicate_amount: double
+  bronze_rows: bigint
+  drift_values: bigint
+  drift_columns: string
+  conservation_ok: boolean
+  computed_at: timestamp
+
+SAMPLE DATA:
+  Row 1:
+    run_id: run-20261219-061441-3790
+    source_id: property_ref
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-12-07.csv
+    business_date: 2026-12-07
+    rows_total: 329
+    inserted: 147
+    updated: 0
+    unchanged: 0
+    superseded: 182
+    duplicate_in_batch: 0
+    duplicate_replay: 0
+    quarantined: 0
+    late_rows: 0
+    warn_rows: 0
+    avg_amount: 
+    sum_amount: 
+    quarantined_amount: 
+    duplicate_amount: 
+    bronze_rows: 329
+    drift_values: 0
+    drift_columns: 
+    conservation_ok: true
+    computed_at: 2026-12-19T06:15:28.011Z
+  Row 2:
+    run_id: run-20261219-061441-3790
+    source_id: property_ref
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-11-14.csv
+    business_date: 2026-11-14
+    rows_total: 297
+    inserted: 118
+    updated: 0
+    unchanged: 0
+    superseded: 179
+    duplicate_in_batch: 0
+    duplicate_replay: 0
+    quarantined: 0
+    late_rows: 0
+    warn_rows: 0
+    avg_amount: 
+    sum_amount: 
+    quarantined_amount: 
+    duplicate_amount: 
+    bronze_rows: 297
+    drift_values: 0
+    drift_columns: 
+    conservation_ok: true
+    computed_at: 2026-12-19T06:15:28.011Z
+  Row 3:
+    run_id: run-20261219-061441-3790
+    source_id: property_ref
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-12-04.csv
+    business_date: 2026-12-04
+    rows_total: 331
+    inserted: 152
+    updated: 0
+    unchanged: 0
+    superseded: 179
+    duplicate_in_batch: 0
+    duplicate_replay: 0
+    quarantined: 0
+    late_rows: 0
+    warn_rows: 0
+    avg_amount: 
+    sum_amount: 
+    quarantined_amount: 
+    duplicate_amount: 
+    bronze_rows: 331
+    drift_values: 0
+    drift_columns: 
+    conservation_ok: true
+    computed_at: 2026-12-19T06:15:28.011Z
+  Row 4:
+    run_id: run-20261219-061441-3790
+    source_id: property_ref
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-12-03.csv
+    business_date: 2026-12-03
+    rows_total: 314
+    inserted: 137
+    updated: 0
+    unchanged: 0
+    superseded: 177
+    duplicate_in_batch: 0
+    duplicate_replay: 0
+    quarantined: 0
+    late_rows: 0
+    warn_rows: 0
+    avg_amount: 
+    sum_amount: 
+    quarantined_amount: 
+    duplicate_amount: 
+    bronze_rows: 314
+    drift_values: 0
+    drift_columns: 
+    conservation_ok: true
+    computed_at: 2026-12-19T06:15:28.011Z
+  Row 5:
+    run_id: run-20261219-061441-3790
+    source_id: property_ref
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-12-10.csv
+    business_date: 2026-12-10
+    rows_total: 308
+    inserted: 161
+    updated: 0
+    unchanged: 0
+    superseded: 147
+    duplicate_in_batch: 0
+    duplicate_replay: 0
+    quarantined: 0
+    late_rows: 0
+    warn_rows: 0
+    avg_amount: 
+    sum_amount: 
+    quarantined_amount: 
+    duplicate_amount: 
+    bronze_rows: 308
+    drift_values: 0
+    drift_columns: 
+    conservation_ok: true
+    computed_at: 2026-12-19T06:15:28.011Z
+
+NULL COUNTS:
+  total_rows: 99
+  run_id_nulls: 0
+  source_id_nulls: 0
+  source_file_nulls: 0
+  business_date_nulls: 0
+  rows_total_nulls: 0
+  inserted_nulls: 0
+  updated_nulls: 0
+  unchanged_nulls: 0
+  superseded_nulls: 0
+  duplicate_in_batch_nulls: 0
+  duplicate_replay_nulls: 0
+  quarantined_nulls: 0
+  late_rows_nulls: 0
+  warn_rows_nulls: 0
+  avg_amount_nulls: 33
+  sum_amount_nulls: 33
+  quarantined_amount_nulls: 97
+  duplicate_amount_nulls: 98
+  bronze_rows_nulls: 0
+  drift_values_nulls: 0
+  drift_columns_nulls: 99
+  conservation_ok_nulls: 0
+  computed_at_nulls: 0
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.dq_results
+----------------------------------------------------------------------
+COLUMNS:
+  run_id: string
+  source_id: string
+  source_file: string
+  business_date: date
+  rule_id: string
+  dimension: string
+  on_fail: string
+  failed_count: bigint
+  total_count: bigint
+  fail_rate: double
+  tolerance: double
+  status: string
+  details: string
+  checked_at: timestamp
+
+SAMPLE DATA:
+  Row 1:
+    run_id: run-20261219-061441-3790
+    source_id: bookings
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/bookings/bookings_2026-11-16.csv
+    business_date: 2026-11-16
+    rule_id: BOOKINGS_KEY_BOOKING_ID_NOT_NULL
+    dimension: completeness
+    on_fail: quarantine
+    failed_count: 0
+    total_count: 347
+    fail_rate: 0.0
+    tolerance: 0.0
+    status: PASS
+    details: 
+    checked_at: 2026-12-19T06:16:17.565Z
+  Row 2:
+    run_id: run-20261219-061441-3790
+    source_id: bookings
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/bookings/bookings_2026-11-16.csv
+    business_date: 2026-11-16
+    rule_id: BOOKINGS_SEQ_UPDATED_AT_NOT_NULL
+    dimension: completeness
+    on_fail: quarantine
+    failed_count: 0
+    total_count: 347
+    fail_rate: 0.0
+    tolerance: 0.0
+    status: PASS
+    details: 
+    checked_at: 2026-12-19T06:16:17.565Z
+  Row 3:
+    run_id: run-20261219-061441-3790
+    source_id: bookings
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/bookings/bookings_2026-11-16.csv
+    business_date: 2026-11-16
+    rule_id: BOOKINGS_TYPE_BOOKING_ID
+    dimension: schema
+    on_fail: quarantine
+    failed_count: 0
+    total_count: 347
+    fail_rate: 0.0
+    tolerance: 0.0
+    status: PASS
+    details: 
+    checked_at: 2026-12-19T06:16:17.565Z
+  Row 4:
+    run_id: run-20261219-061441-3790
+    source_id: bookings
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/bookings/bookings_2026-11-16.csv
+    business_date: 2026-11-16
+    rule_id: BOOKINGS_TYPE_USER_ID
+    dimension: schema
+    on_fail: quarantine
+    failed_count: 0
+    total_count: 347
+    fail_rate: 0.0
+    tolerance: 0.0
+    status: PASS
+    details: 
+    checked_at: 2026-12-19T06:16:17.565Z
+  Row 5:
+    run_id: run-20261219-061441-3790
+    source_id: bookings
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/bookings/bookings_2026-11-16.csv
+    business_date: 2026-11-16
+    rule_id: BOOKINGS_TYPE_PROPERTY_ID
+    dimension: schema
+    on_fail: quarantine
+    failed_count: 0
+    total_count: 347
+    fail_rate: 0.0
+    tolerance: 0.0
+    status: PASS
+    details: 
+    checked_at: 2026-12-19T06:16:17.565Z
+
+NULL COUNTS:
+  total_rows: 1620
+  run_id_nulls: 0
+  source_id_nulls: 0
+  source_file_nulls: 3
+  business_date_nulls: 0
+  rule_id_nulls: 0
+  dimension_nulls: 0
+  on_fail_nulls: 0
+  failed_count_nulls: 0
+  total_count_nulls: 0
+  fail_rate_nulls: 0
+  tolerance_nulls: 0
+  status_nulls: 0
+  details_nulls: 1419
+  checked_at_nulls: 0
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.anomaly_scores
+----------------------------------------------------------------------
+COLUMNS:
+  run_id: string
+  source_id: string
+  source_file: string
+  business_date: date
+  anomaly_score: double
+  max_abs_z: double
+  iforest_score: double
+  iforest_flag: boolean
+  is_anomaly: boolean
+  top_features: string
+  features: string
+  history_n: int
+  method: string
+  scored_at: timestamp
+
+SAMPLE DATA:
+  (no data)
+
+NULL COUNTS:
+  total_rows: 0
+  run_id_nulls: 
+  source_id_nulls: 
+  source_file_nulls: 
+  business_date_nulls: 
+  anomaly_score_nulls: 
+  max_abs_z_nulls: 
+  iforest_score_nulls: 
+  iforest_flag_nulls: 
+  is_anomaly_nulls: 
+  top_features_nulls: 
+  features_nulls: 
+  history_n_nulls: 
+  method_nulls: 
+  scored_at_nulls: 
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.incidents
+----------------------------------------------------------------------
+COLUMNS:
+  incident_id: string
+  run_id: string
+  created_at: timestamp
+  source_id: string
+  source_file: string
+  business_date: date
+  category: string
+  error_class: string
+  title: string
+  affected_records: bigint
+  impact_amount: double
+  anomaly_score: double
+  risk_score: double
+  priority: string
+  risk_breakdown: string
+  evidence: string
+  recommended_action: string
+  allowed_actions: string
+  status: string
+  ai_summary: string
+  ai_probable_cause: string
+  ai_error_class: string
+  ai_next_action: string
+  ai_rationale: string
+  ai_confidence: double
+  ai_insufficient_evidence: boolean
+  ai_grounded_ratio: double
+  ai_action_valid: boolean
+  ai_model: string
+  ai_generated_at: timestamp
+  updated_at: timestamp
+
+SAMPLE DATA:
+  (no data)
+
+NULL COUNTS:
+  total_rows: 0
+  incident_id_nulls: 
+  run_id_nulls: 
+  created_at_nulls: 
+  source_id_nulls: 
+  source_file_nulls: 
+  business_date_nulls: 
+  category_nulls: 
+  error_class_nulls: 
+  title_nulls: 
+  affected_records_nulls: 
+  impact_amount_nulls: 
+  anomaly_score_nulls: 
+  risk_score_nulls: 
+  priority_nulls: 
+  risk_breakdown_nulls: 
+  evidence_nulls: 
+  recommended_action_nulls: 
+  allowed_actions_nulls: 
+  status_nulls: 
+  ai_summary_nulls: 
+  ai_probable_cause_nulls: 
+  ai_error_class_nulls: 
+  ai_next_action_nulls: 
+  ai_rationale_nulls: 
+  ai_confidence_nulls: 
+  ai_insufficient_evidence_nulls: 
+  ai_grounded_ratio_nulls: 
+  ai_action_valid_nulls: 
+  ai_model_nulls: 
+  ai_generated_at_nulls: 
+  updated_at_nulls: 
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.action_audit
+----------------------------------------------------------------------
+COLUMNS:
+  event_id: string
+  request_id: string
+  incident_id: string
+  action: string
+  event_type: string
+  actor: string
+  params: string
+  details: string
+  event_ts: timestamp
+
+SAMPLE DATA:
+  (no data)
+
+NULL COUNTS:
+  total_rows: 0
+  event_id_nulls: 
+  request_id_nulls: 
+  incident_id_nulls: 
+  action_nulls: 
+  event_type_nulls: 
+  actor_nulls: 
+  params_nulls: 
+  details_nulls: 
+  event_ts_nulls: 
+

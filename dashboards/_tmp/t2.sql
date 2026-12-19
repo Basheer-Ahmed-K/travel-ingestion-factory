@@ -1,0 +1,1 @@
+SELECT step_id, source_id, layer, attempt, status, error_class, started_at, ended_at, duration_s FROM basheer_k.ops.step_runs ORDER BY started_at

@@ -1,0 +1,63 @@
+# Databricks Asset Bundle for the Travel Ingestion Factory.
+#   databricks bundle deploy -t dev -p hackathon
+#   databricks bundle run tif_factory -t dev -p hackathon --params mode=daily,as_of=2026-12-18T06:00:00
+bundle:
+  name: travel-ingestion-factory
+
+sync:
+  exclude:
+    - data/**
+    - deck/**
+    - docs/**
+    - tests/**
+    - specs/**
+
+resources:
+  jobs:
+    tif_factory:
+      name: tif-factory-run
+      description: >-
+        Metadata-driven Travel Ingestion Factory: COPY INTO Bronze -> validated Silver (quarantine, MERGE) -> Gold,
+        DQ checks, anomaly scoring, incidents and grounded AI explanations. One run at a time.
+      max_concurrent_runs: 1
+      tags:
+        project: ai-day-hackathon
+        problem: DE-017
+      parameters:
+        - name: mode
+          default: daily
+        - name: as_of
+          default: ""
+        - name: inject_transient
+          default: ""
+      environments:
+        - environment_key: factory_env
+          spec:
+            client: "4"
+            dependencies:
+              - pyyaml
+              - scikit-learn
+      tasks:
+        - task_key: run_factory
+          environment_key: factory_env
+          max_retries: 0
+          timeout_seconds: 3600
+          spark_python_task:
+            python_file: ./jobs/run_factory.py
+            parameters:
+              - run
+              - --mode
+              - "{{job.parameters.mode}}"
+              - --as-of
+              - "{{job.parameters.as_of}}"
+              - --inject-transient
+              - "{{job.parameters.inject_transient}}"
+              - --triggered-by
+              - databricks-job
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-a1adf718-02a7.cloud.databricks.com

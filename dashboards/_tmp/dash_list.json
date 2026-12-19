@@ -1,0 +1,23 @@
+﻿[
+  {
+    "create_time": "2026-12-19T05:25:30.776Z",
+    "dashboard_id": "01f1fb6c9b6a1669abeb4f9f5742d073",
+    "display_name": "BI-002: Travel Revenue \u0026 Margin Root Cause Explorer",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "e6eb17b5a172a90c"
+  },
+  {
+    "create_time": "2026-12-18T23:23:32.565Z",
+    "dashboard_id": "01f1fb3a0a5515cb971fa4c349ce0e59",
+    "display_name": "Workspace AI Gateway Usage Analytics",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "e6eb17b5a172a90c"
+  },
+  {
+    "create_time": "2026-12-18T23:25:02.506Z",
+    "dashboard_id": "01f1fb3a3ff41a39bac44e8f15e2376e",
+    "display_name": "Workspace Usage Dashboard V2",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "e6eb17b5a172a90c"
+  }
+]

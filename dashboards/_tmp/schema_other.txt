@@ -1,0 +1,297 @@
+﻿databricks : TABLE: basheer_k.ops.record_ledger
+At line:2 char:128
++ ... 493a4ab98"; databricks experimental aitools tools discover-schema bas ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (TABLE: basheer_k.ops.record_ledger:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+----------------------------------------------------------------------
+COLUMNS:
+  source_id: string
+  record_key: string
+  record_hash: string
+  source_file: string
+  business_date: date
+  batch_id: string
+  dup_rank: int
+  disposition: string
+  dq_errors: array<string>
+  dq_warnings: array<string>
+  is_late: boolean
+  run_id: string
+  processed_at: timestamp
+
+SAMPLE DATA:
+  Row 1:
+    source_id: property_ref
+    record_key: 1
+    record_hash: b373f1402e47f7335fd8457377380d91c29a468da23c4e083a6dfc2d2808637c
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-11-30.csv
+    business_date: 2026-11-30
+    batch_id: run-20261219-061441-3790
+    dup_rank: 1
+    disposition: INSERTED
+    dq_errors: []
+    dq_warnings: []
+    is_late: false
+    run_id: run-20261219-061441-3790
+    processed_at: 2026-12-19T06:15:25.120Z
+  Row 2:
+    source_id: property_ref
+    record_key: 2
+    record_hash: 9c883fdca1b769e7e8347ebdffbf357927797557bdd4c027594ae5ba70e177c3
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-12-07.csv
+    business_date: 2026-12-07
+    batch_id: run-20261219-061441-3790
+    dup_rank: 1
+    disposition: INSERTED
+    dq_errors: []
+    dq_warnings: []
+    is_late: false
+    run_id: run-20261219-061441-3790
+    processed_at: 2026-12-19T06:15:25.120Z
+  Row 3:
+    source_id: property_ref
+    record_key: 2
+    record_hash: 9c883fdca1b769e7e8347ebdffbf357927797557bdd4c027594ae5ba70e177c3
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-11-29.csv
+    business_date: 2026-11-29
+    batch_id: run-20261219-061441-3790
+    dup_rank: 1
+    disposition: SUPERSEDED
+    dq_errors: []
+    dq_warnings: []
+    is_late: false
+    run_id: run-20261219-061441-3790
+    processed_at: 2026-12-19T06:15:25.120Z
+  Row 4:
+    source_id: property_ref
+    record_key: 2
+    record_hash: 9c883fdca1b769e7e8347ebdffbf357927797557bdd4c027594ae5ba70e177c3
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-11-28.csv
+    business_date: 2026-11-28
+    batch_id: run-20261219-061441-3790
+    dup_rank: 1
+    disposition: SUPERSEDED
+    dq_errors: []
+    dq_warnings: []
+    is_late: false
+    run_id: run-20261219-061441-3790
+    processed_at: 2026-12-19T06:15:25.120Z
+  Row 5:
+    source_id: property_ref
+    record_key: 2
+    record_hash: 9c883fdca1b769e7e8347ebdffbf357927797557bdd4c027594ae5ba70e177c3
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/property_ref/property_ref_2026-11-23.csv
+    business_date: 2026-11-23
+    batch_id: run-20261219-061441-3790
+    dup_rank: 1
+    disposition: SUPERSEDED
+    dq_errors: []
+    dq_warnings: []
+    is_late: false
+    run_id: run-20261219-061441-3790
+    processed_at: 2026-12-19T06:15:25.120Z
+
+NULL COUNTS:
+  total_rows: 36773
+  source_id_nulls: 0
+  record_key_nulls: 0
+  record_hash_nulls: 0
+  source_file_nulls: 0
+  business_date_nulls: 0
+  batch_id_nulls: 0
+  dup_rank_nulls: 0
+  disposition_nulls: 0
+  dq_errors_nulls: 0
+  dq_warnings_nulls: 0
+  is_late_nulls: 0
+  run_id_nulls: 0
+  processed_at_nulls: 0
+
+----------------------------------------------------------------------
+TABLE: basheer_k.ops.gold_publish_state
+----------------------------------------------------------------------
+COLUMNS:
+  model_id: string
+  business_date: date
+  status: string
+  reason: string
+  run_id: string
+  updated_at: timestamp
+
+SAMPLE DATA:
+  (no data)
+
+NULL COUNTS:
+  total_rows: 0
+  model_id_nulls: 
+  business_date_nulls: 
+  status_nulls: 
+  reason_nulls: 
+  run_id_nulls: 
+  updated_at_nulls: 
+
+----------------------------------------------------------------------
+TABLE: basheer_k.silver.quarantine
+----------------------------------------------------------------------
+COLUMNS:
+  source_id: string
+  record_key: string
+  raw_payload: string
+  dq_errors: array<string>
+  dq_warnings: array<string>
+  record_hash: string
+  source_file: string
+  business_date: date
+  batch_id: string
+  quarantined_at: timestamp
+  status: string
+  resolution: string
+  resolved_by: string
+  resolved_at: timestamp
+
+SAMPLE DATA:
+  Row 1:
+    source_id: payments
+    record_key: 17570283883436
+    raw_payload: {"payment_id":"17570283883436","booking_id":"31908","amount":"-281.55","payment_method":"bank_transfer
+","status":"refunded","payment_date":"2026-12-13 07:10:30"}
+    dq_errors: ["PM_AMOUNT_POSITIVE"]
+    dq_warnings: []
+    record_hash: 008be764d4c06a1942eccd134ad960184f3a3badee5b5c0d99190da771b0e739
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/payments/payments_2026-12-13.parquet
+    business_date: 2026-12-13
+    batch_id: run-20261219-061441-3790
+    quarantined_at: 2026-12-19T06:17:37.756Z
+    status: OPEN
+    resolution: 
+    resolved_by: 
+    resolved_at: 
+  Row 2:
+    source_id: payments
+    record_key: 17570290107517
+    raw_payload: {"payment_id":"17570290107517","booking_id":"25814","amount":"-829.5","payment_method":"paypal","statu
+s":"refunded","payment_date":"2026-12-08 23:58:25"}
+    dq_errors: ["PM_AMOUNT_POSITIVE"]
+    dq_warnings: []
+    record_hash: 0134dd7d37ed9f1fb324942ad116d5213f07662ff009e458fb68c00a79796790
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/payments/payments_2026-12-08.parquet
+    business_date: 2026-12-08
+    batch_id: run-20261219-061441-3790
+    quarantined_at: 2026-12-19T06:17:37.756Z
+    status: OPEN
+    resolution: 
+    resolved_by: 
+    resolved_at: 
+  Row 3:
+    source_id: payments
+    record_key: 17570289997764
+    raw_payload: {"payment_id":"17570289997764","booking_id":"22143","amount":"-814.38","payment_method":"google_pay","
+status":"refunded","payment_date":"2026-11-19 19:30:21"}
+    dq_errors: ["PM_AMOUNT_POSITIVE"]
+    dq_warnings: []
+    record_hash: 0160daf1c85492b89c090414d0e5bed5e6fcf96c5adc58d85ae63d121b5f18b1
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/payments/payments_2026-11-19.parquet
+    business_date: 2026-11-19
+    batch_id: run-20261219-061441-3790
+    quarantined_at: 2026-12-19T06:17:37.756Z
+    status: OPEN
+    resolution: 
+    resolved_by: 
+    resolved_at: 
+  Row 4:
+    source_id: payments
+    record_key: 17570290035001
+    raw_payload: {"payment_id":"17570290035001","booking_id":"25723","amount":"-501.91","payment_method":"paypal","stat
+us":"refunded","payment_date":"2026-12-01 23:17:20"}
+    dq_errors: ["PM_AMOUNT_POSITIVE"]
+    dq_warnings: []
+    record_hash: 0344eaf4544f44368d4c918ea64ef4872cf9da8c23edb41764ce0487c723c0cb
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/payments/payments_2026-12-01.parquet
+    business_date: 2026-12-01
+    batch_id: run-20261219-061441-3790
+    quarantined_at: 2026-12-19T06:17:37.756Z
+    status: OPEN
+    resolution: 
+    resolved_by: 
+    resolved_at: 
+  Row 5:
+    source_id: payments
+    record_key: 17570289875971
+    raw_payload: {"payment_id":"17570289875971","booking_id":"43752","amount":"-487.87","payment_method":"apple_pay","s
+tatus":"refunded","payment_date":"2026-11-30 22:44:32"}
+    dq_errors: ["PM_AMOUNT_POSITIVE"]
+    dq_warnings: []
+    record_hash: 036587b47838514ca8c7376b406dad6bc957c05bd7e81d197f454c0c31447f40
+    source_file: dbfs:/Volumes/basheer_k/landing/inbox/payments/payments_2026-11-30.parquet
+    business_date: 2026-11-30
+    batch_id: run-20261219-061441-3790
+    quarantined_at: 2026-12-19T06:17:37.756Z
+    status: OPEN
+    resolution: 
+    resolved_by: 
+    resolved_at: 
+
+NULL COUNTS:
+  total_rows: 494
+  source_id_nulls: 0
+  record_key_nulls: 0
+  raw_payload_nulls: 0
+  dq_errors_nulls: 0
+  dq_warnings_nulls: 0
+  record_hash_nulls: 0
+  source_file_nulls: 0
+  business_date_nulls: 0
+  batch_id_nulls: 0
+  quarantined_at_nulls: 0
+  status_nulls: 0
+  resolution_nulls: 494
+  resolved_by_nulls: 494
+  resolved_at_nulls: 494
+
+----------------------------------------------------------------------
+TABLE: basheer_k.gold.destination_daily_revenue
+----------------------------------------------------------------------
+COLUMNS:
+  booking_date: date
+  destination: string
+  country: string
+  bookings: bigint
+  gross_booking_value: decimal(18,2)
+  cancelled_bookings: bigint
+  net_booking_value: decimal(18,2)
+  paid_amount: decimal(18,2)
+  refunded_amount: decimal(18,2)
+  unmapped_bookings: bigint
+  run_id: string
+  published_at: timestamp
+
+SAMPLE DATA:
+  (no data)
+
+NULL COUNTS:
+  total_rows: 0
+  booking_date_nulls: 
+  destination_nulls: 
+  country_nulls: 
+  bookings_nulls: 
+  gross_booking_value_nulls: 
+  cancelled_bookings_nulls: 
+  net_booking_value_nulls: 
+  paid_amount_nulls: 
+  refunded_amount_nulls: 
+  unmapped_bookings_nulls: 
+  run_id_nulls: 
+  published_at_nulls: 
+
+----------------------------------------------------------------------
+TABLE: basheer_k.gold.payment_reconciliation
+----------------------------------------------------------------------
+Error discovering basheer_k.gold.payment_reconciliation: describe table: query failed: BAD_REQUEST 
+[TABLE_OR_VIEW_NOT_FOUND] The table or view `basheer_k`.`gold`.`payment_reconciliation` cannot be found. Verify the 
+spelling and correctness of the schema and catalog.
+Search path: [`system`.`builtin`, `system`.`ai`, `system`.`session`, `diggibyte_ai_day_hackathon`.`default`].
+If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the 
+correct schema and catalog.
+To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 15

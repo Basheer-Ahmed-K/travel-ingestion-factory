@@ -1,0 +1,37 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.14, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Basheer�AhmedK\.venvs\travel-ingestion-factory\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Basheer�AhmedK\OneDrive - DIGGIBYTE TECHNOLOGIES PRIVATE LIMITED\Documents\Contribution\AI Hackathon
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 26 items
+
+tests/test_anomaly.py::test_robust_z_flags_a_quarantine_burst_and_explains_it PASSED [  3%]
+tests/test_anomaly.py::test_normal_batch_is_not_flagged_even_with_zero_mad PASSED [  7%]
+tests/test_anomaly.py::test_evaluation_counts_planted_labels PASSED      [ 11%]
+tests/test_config.py::test_real_metadata_loads_with_contract_derived_rules PASSED [ 15%]
+tests/test_config.py::test_rule_expression_must_be_a_predicate_not_a_statement PASSED [ 19%]
+tests/test_config.py::test_unknown_format_is_rejected PASSED             [ 23%]
+tests/test_config.py::test_approved_override_extends_contract PASSED     [ 26%]
+tests/test_errors.py::test_classification[exc0-TRANSIENT] PASSED         [ 30%]
+tests/test_errors.py::test_classification[exc1-TRANSIENT] PASSED         [ 34%]
+tests/test_errors.py::test_classification[exc2-TRANSIENT] PASSED         [ 38%]
+tests/test_errors.py::test_classification[exc3-DEPENDENCY] PASSED        [ 42%]
+tests/test_errors.py::test_classification[exc4-SOURCE_DATA] PASSED       [ 46%]
+tests/test_errors.py::test_classification[exc5-UNKNOWN] PASSED           [ 50%]
+tests/test_errors.py::test_transient_errors_are_retried_then_succeed PASSED [ 53%]
+tests/test_errors.py::test_source_data_errors_are_not_retried PASSED     [ 57%]
+tests/test_errors.py::test_retries_stop_at_max_attempts PASSED           [ 61%]
+tests/test_incidents.py::test_numbers_cited_by_the_model_must_exist_in_the_evidence PASSED [ 65%]
+tests/test_incidents.py::test_non_allow_listed_action_is_replaced_and_flagged PASSED [ 69%]
+tests/test_incidents.py::test_model_json_is_parsed_from_fenced_output PASSED [ 73%]
+tests/test_incidents.py::test_risk_is_explainable_and_deterministic_failures_count_as_certain PASSED [ 76%]
+tests/test_sqlgen.py::test_literals_are_escaped PASSED                   [ 80%]
+tests/test_sqlgen.py::test_stage_sql_classifies_every_row_once_with_rules_from_metadata PASSED [ 84%]
+tests/test_sqlgen.py::test_missing_bronze_column_becomes_null_instead_of_failing PASSED [ 88%]
+tests/test_sqlgen.py::test_snapshot_sources_skip_replay_detection PASSED [ 92%]
+tests/test_sqlgen.py::test_silver_merge_is_sequence_guarded_and_idempotent PASSED [ 96%]
+tests/test_sqlgen.py::test_copy_into_keeps_file_lineage_and_evolves_schema PASSED [100%]
+
+============================= 26 passed in 19.39s =============================

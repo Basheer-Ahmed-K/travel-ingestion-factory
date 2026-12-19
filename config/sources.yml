@@ -1,0 +1,161 @@
+# Travel Ingestion Factory - metadata registry.
+# Onboarding a new feed = add a block here and drop files into the landing volume. No pipeline code changes.
+# Every source gets contract-derived checks automatically (key not null, sequence not null, type conformance)
+# on top of the rules listed here. on_fail: quarantine (record is held back) | warn (record flows, flagged).
+
+factory:
+  name: travel-ingestion-factory
+  catalog: basheer_k
+  warehouse_id: 0da58d1493a4ab98
+  landing_root: /Volumes/basheer_k/landing/inbox
+  retry: {max_attempts: 3, base_delay_s: 2, backoff: 2}
+  anomaly: {robust_z_threshold: 3.5, score_cap_z: 10, min_history: 7, iforest_contamination: 0.04}
+  risk: {w_anomaly: 0.45, w_impact: 0.35, w_criticality: 0.20, p1: 70, p2: 40}
+  ai: {model: system.ai.claude-sonnet-5-5, max_incidents_per_run: 8, prompt_version: v1}
+
+sources:
+  - id: property_ref
+    description: Property-to-destination reference extract from the MDM system (daily, properties booked that day)
+    owner: mdm-team@travelco.example
+    role: reference
+    order: 1
+    format: csv
+    format_options: {header: "true"}
+    path: property_ref/
+    load_type: snapshot
+    criticality: medium
+    freshness_sla_hours: 26
+    contract:
+      property_id: bigint
+      destination_id: bigint
+      destination: string
+      country: string
+      property_type: string
+      base_price: decimal(12,2)
+    keys: [property_id]
+    sequence_by: _business_date
+    rules:
+      - {id: REF_DESTINATION_PRESENT, dimension: completeness, expr: "destination IS NOT NULL AND country IS NOT NULL", on_fail: quarantine, description: "Every property must map to a destination and country"}
+      - {id: REF_BASE_PRICE_POSITIVE, dimension: validity, expr: "base_price > 0", on_fail: warn, description: "Base price should be positive"}
+
+  - id: bookings
+    description: Booking headers exported daily from the CRM/ERP
+    owner: crm-team@travelco.example
+    role: fact
+    order: 2
+    format: csv
+    format_options: {header: "true"}
+    path: bookings/
+    load_type: incremental
+    criticality: high
+    freshness_sla_hours: 26
+    late_after_hours: 48
+    contract:
+      booking_id: bigint
+      user_id: bigint
+      property_id: bigint
+      check_in: date
+      check_out: date
+      guests_count: int
+      total_amount: decimal(12,2)
+      status: string
+      created_at: timestamp
+      updated_at: timestamp
+    keys: [booking_id]
+    sequence_by: updated_at
+    event_time: created_at
+    amount_column: total_amount
+    rules:
+      - {id: BK_AMOUNT_POSITIVE, dimension: validity, expr: "total_amount > 0", on_fail: quarantine, description: "Booking value must be positive"}
+      - {id: BK_STATUS_DOMAIN, dimension: validity, expr: "status IN ('pending','confirmed','cancelled','completed')", on_fail: quarantine, description: "Status must be a known booking status"}
+      - {id: BK_STAY_DATES_ORDER, dimension: validity, expr: "check_out > check_in", on_fail: quarantine, description: "Check-out must be after check-in"}
+      - {id: BK_GUESTS_RANGE, dimension: validity, expr: "guests_count BETWEEN 1 AND 20", on_fail: warn, description: "Guest count should be 1-20"}
+      - {id: BK_USER_PRESENT, dimension: completeness, expr: "user_id IS NOT NULL", on_fail: warn, description: "Booking should reference a customer"}
+
+  - id: booking_updates
+    description: Booking status-change events from partner channels (NDJSON event feed)
+    owner: partner-integration@travelco.example
+    role: fact
+    order: 3
+    format: json
+    format_options: {primitivesAsString: "true"}
+    path: booking_updates/
+    load_type: incremental
+    criticality: high
+    freshness_sla_hours: 26
+    late_after_hours: 48
+    contract:
+      booking_update_id: bigint
+      booking_id: bigint
+      status: string
+      total_amount: decimal(12,2)
+      check_in: date
+      check_out: date
+      guests_count: int
+      property_id: bigint
+      user_id: bigint
+      created_at: timestamp
+      updated_at: timestamp
+    keys: [booking_id]
+    sequence_by: updated_at
+    event_time: updated_at
+    amount_column: total_amount
+    rules:
+      - {id: BU_EVENT_ID_PRESENT, dimension: completeness, expr: "booking_update_id IS NOT NULL", on_fail: quarantine, description: "Every event needs an event id"}
+      - {id: BU_STATUS_DOMAIN, dimension: validity, expr: "status IN ('pending','confirmed','cancelled','completed')", on_fail: quarantine, description: "Status must be a known booking status"}
+      - {id: BU_AMOUNT_NON_NEGATIVE, dimension: validity, expr: "total_amount >= 0", on_fail: quarantine, description: "Amount cannot be negative"}
+
+  - id: payments
+    description: Payment settlement file from the payment gateway (daily Parquet)
+    owner: finance-ops@travelco.example
+    role: fact
+    order: 4
+    format: parquet
+    path: payments/
+    load_type: incremental
+    criticality: high
+    freshness_sla_hours: 26
+    late_after_hours: 72
+    contract:
+      payment_id: bigint
+      booking_id: bigint
+      amount: decimal(15,4)
+      payment_method: string
+      status: string
+      payment_date: timestamp
+    keys: [payment_id]
+    sequence_by: payment_date
+    event_time: payment_date
+    amount_column: amount
+    rules:
+      - {id: PM_BOOKING_PRESENT, dimension: completeness, expr: "booking_id IS NOT NULL", on_fail: quarantine, description: "Payment must reference a booking"}
+      - {id: PM_AMOUNT_SIGN_MATCHES_STATUS, dimension: validity, expr: "(status = 'refunded' AND amount < 0) OR (status <> 'refunded' AND amount > 0)", on_fail: quarantine, description: "Payments are positive; refunds are negative"}
+      - {id: PM_STATUS_DOMAIN, dimension: validity, expr: "status IN ('completed','failed','refunded')", on_fail: quarantine, description: "Status must be a known payment status"}
+      - {id: PM_METHOD_DOMAIN, dimension: validity, expr: "payment_method IN ('apple_pay','bank_transfer','credit_card','google_pay','paypal')", on_fail: warn, description: "Payment method should be a supported method"}
+
+gold_models:
+  - id: destination_daily_revenue
+    table: gold.destination_daily_revenue
+    sql_file: sql/gold/destination_daily_revenue.sql
+    mode: replace_where
+    partition_column: booking_date
+    description: Daily bookings, booking value, cancellations and cash collected per destination
+    requires:
+      - {source: property_ref, check: reference_extract_for_date}
+    # Business dates whose bookings were touched by this run (late data restates older dates).
+    affected_dates_sql: |
+      SELECT DISTINCT to_date(b.created_at) AS d
+      FROM {catalog}.silver.bookings b
+      JOIN (
+        SELECT CAST(record_key AS BIGINT) AS booking_id FROM {catalog}.ops.record_ledger
+        WHERE run_id = '{run_id}' AND source_id IN ('bookings', 'booking_updates') AND disposition IN ('INSERTED', 'UPDATED')
+        UNION
+        SELECT p.booking_id FROM {catalog}.silver.payments p
+        JOIN {catalog}.ops.record_ledger l ON l.source_id = 'payments' AND CAST(l.record_key AS BIGINT) = p.payment_id
+        WHERE l.run_id = '{run_id}' AND l.disposition IN ('INSERTED', 'UPDATED')
+      ) t ON t.booking_id = b.booking_id
+  - id: payment_reconciliation
+    table: gold.payment_reconciliation
+    sql_file: sql/gold/payment_reconciliation.sql
+    mode: full
+    description: Booking value vs settled payments per booking (finance reconciliation)

@@ -1,0 +1,9 @@
+[project]
+name = "travel-ingestion-factory"
+version = "0.1.0"
+description = "Metadata-driven ingestion factory for a travel lakehouse on Databricks (DE-017)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

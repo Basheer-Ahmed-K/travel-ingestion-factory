@@ -1,0 +1,76 @@
+﻿[
+  {
+    "sql": "SELECT 'pipeline_runs' t, count(*) n FROM basheer_k.ops.pipeline_runs\nUNION ALL SELECT 'step_runs', count(*) FROM basheer_k.ops.step_runs\nUNION ALL SELECT 'batch_metrics', count(*) FROM basheer_k.ops.batch_metrics\nUNION ALL SELECT 'dq_results', count(*) FROM basheer_k.ops.dq_results\nUNION ALL SELECT 'anomaly_scores', count(*) FROM basheer_k.ops.anomaly_scores\nUNION ALL SELECT 'incidents', count(*) FROM basheer_k.ops.incidents\nUNION ALL SELECT 'gold_publish_state', count(*) FROM basheer_k.ops.gold_publish_state\nUNION ALL SELECT 'quarantine', count(*) FROM basheer_k.silver.quarantine\nUNION ALL SELECT 'destination_daily_revenue', count(*) FROM basheer_k.gold.destination_daily_revenue\nUNION ALL SELECT 'payment_reconciliation', count(*) FROM basheer_k.gold.payment_reconciliation",
+    "statement_id": "01f1fb75-8ff8-1666-a9ac-819b741d529a",
+    "state": "SUCCEEDED",
+    "elapsed_ms": 2255,
+    "columns": [
+      "t",
+      "n"
+    ],
+    "rows": [
+      [
+        "pipeline_runs",
+        "1"
+      ],
+      [
+        "step_runs",
+        "15"
+      ],
+      [
+        "batch_metrics",
+        "132"
+      ],
+      [
+        "dq_results",
+        "2085"
+      ],
+      [
+        "anomaly_scores",
+        "132"
+      ],
+      [
+        "incidents",
+        "0"
+      ],
+      [
+        "gold_publish_state",
+        "33"
+      ],
+      [
+        "quarantine",
+        "67"
+      ],
+      [
+        "destination_daily_revenue",
+        "937"
+      ],
+      [
+        "payment_reconciliation",
+        "10827"
+      ]
+    ]
+  },
+  {
+    "sql": "SELECT run_id, run_mode, status, started_at, ended_at FROM basheer_k.ops.pipeline_runs ORDER BY started_at DESC",
+    "statement_id": "01f1fb75-8ff8-12a7-92b3-8d77e444fb0b",
+    "state": "SUCCEEDED",
+    "elapsed_ms": 1977,
+    "columns": [
+      "run_id",
+      "run_mode",
+      "status",
+      "started_at",
+      "ended_at"
+    ],
+    "rows": [
+      [
+        "run-20261219-062546-db9a",
+        "backfill",
+        "SUCCEEDED",
+        "2026-12-19T06:25:47.420Z",
+        "2026-12-19T06:29:20.607Z"
+      ]
+    ]
+  }
+]
