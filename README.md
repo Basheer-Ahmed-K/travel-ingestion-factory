@@ -18,7 +18,7 @@ AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (d
 | Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard |
 | Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → `data/generated/` (deterministic, seed 42; regenerate in any workspace) · fault excerpts in [`data/samples`](data/samples) |
 | Architecture | [`docs/architecture.md`](docs/architecture.md) |
-| Demo video | ~6 min narrated walkthrough – see the repository **Releases** (`Travel_Ingestion_Factory_demo.mp4`) |
+| Demo video | 5 min 18 s narrated walkthrough – [`Travel_Ingestion_Factory_demo.mp4`](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/download/v1.0/Travel_Ingestion_Factory_demo.mp4) ([release v1.0](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/tag/v1.0) also has the deck as PPTX and PDF) |
 | Demo script | [`docs/demo-script.md`](docs/demo-script.md) |
 | Deck | [`deck/Travel_Ingestion_Factory_DE-017.pptx`](deck) – built from live run numbers by `python deck/build_deck.py`, real screenshots in [`deck/assets`](deck/assets) |
 | Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence |
