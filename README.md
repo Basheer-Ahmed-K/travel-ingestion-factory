@@ -18,6 +18,8 @@ AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (d
 | Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard |
 | Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → [`data/generated`](data/generated) (committed sample data + `labels.json`) |
 | Architecture | [`docs/architecture.md`](docs/architecture.md) |
+| Demo script | [`docs/demo-script.md`](docs/demo-script.md) |
+| Deck | [`deck/Travel_Ingestion_Factory_DE-017.pptx`](deck) – built from live run numbers by `python deck/build_deck.py` |
 | Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence |
 
 ## 1. The problem, in one paragraph
@@ -65,10 +67,12 @@ anomaly/risk score, an AI explanation grounded in evidence, a BI view and an app
 | Evidence | Result |
 |---|---|
 | Unit tests | 26 passed – [`docs/evidence/unit_tests.txt`](docs/evidence/unit_tests.txt) |
-| Anomaly model (132 history batches, 5 planted anomalies) | robust z: precision 1.0, recall 1.0, F1 1.0 · IsolationForest: precision 0.625, recall 1.0 – [`docs/evidence/model_evaluation.md`](docs/evidence/model_evaluation.md) |
-| Backfill (33 days, 36,773 records) | row conservation true for all 132 files; Gold published for 33 dates |
-| Day 1 (happy path, Databricks Job) | see [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) |
-| Day 2 (injected faults) | see [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) |
+| Anomaly model (132 history batches, 5 planted anomalies) | robust z: precision 1.0, recall 1.0, F1 1.0 · IsolationForest: precision 0.625, recall 1.0, F1 0.77 – [`docs/evidence/model_evaluation.md`](docs/evidence/model_evaluation.md) (re-run after a full reset gave identical results) |
+| Backfill (33 days, 36,773 records, 132 files) | row conservation true for every file; Gold published for 33 dates |
+| Day 1 – happy path (serverless Databricks Job) | 1,812 records, all files conserved; one **P3** (3 negative partner amounts, 0.4 %) explained by Claude |
+| Day 2 – seven injected faults (serverless Databricks Job) | transient reset after `COPY INTO` → retried, 0 duplicates; 5 incidents: **P1** duplicate resend (382/382 suppressed, $205,536 not double-counted), **P1** late payments (30 h vs 26 h SLA), **P2** schema drift (939 rows, held for approval), **P2** Gold held for 2026-12-18 (missing reference extract), **P2** 24 bookings quarantined (6.1 %, robust z 4.1) – every AI explanation 100 % grounded, all actions allow-listed |
+| Recovery (approve → replay → late files) | schema change promoted; 4 `CONFIRMD` bookings replayed and merged (20 stay quarantined); held date released; Gold = Silver to the cent |
+| Full trace of every run | [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) (`python tif.py evidence`) |
 
 ## 4. Setup (≈10 minutes)
 

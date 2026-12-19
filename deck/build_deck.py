@@ -270,13 +270,13 @@ def build(n: dict, out: Path) -> None:
                                        "Duplicate-in-file + Duplicate-replay + Quarantined", "", accent=ORANGE,
               title_size=17)
     eq.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
-    rows = [["File (Day 2)", "Rows", "Inserted", "Updated", "Superseded", "Dup replay", "Quarantined", "Late", "Conserved"]]
+    rows = [["File (Day 2)", "Rows", "Insert", "Update", "Supers.", "Replay", "Quar.", "Late", "OK"]]
     for f in n["day2_files"]:
         rows.append([f["file"], f["rows_total"], f["inserted"], f["updated"], f["superseded"], f["duplicate_replay"],
                      f["quarantined"], f["late_rows"], "✅" if str(f["conservation_ok"]).lower() == "true" else "❌"])
     if len(rows) > 1:
-        table(s, 0.5, 2.8, 8.2, rows, [2.6, 0.6, 0.75, 0.75, 0.9, 0.9, 0.95, 0.55, 0.8], size=11)
-    bullets(s, 8.95, 2.75, 4.1, 4.2, [
+        table(s, 0.5, 2.8, 8.3, rows, [2.75, 0.6, 0.75, 0.75, 0.85, 0.75, 0.8, 0.55, 0.5], size=11)
+    bullets(s, 9.1, 2.75, 4.0, 4.2, [
         "COPY INTO|loads each file exactly once (retry = no-op)",
         "Sequence-guarded MERGE|late or out-of-order events never overwrite newer state",
         "Replay detection|record fingerprints in the ledger catch re-sent files",
@@ -330,10 +330,11 @@ def build(n: dict, out: Path) -> None:
                                                          "recommendation.")
     rows = [["Priority", "Risk", "Category", "What happened", "AI next action", "Grounded"]]
     for inc in n["incidents"][:6]:
-        rows.append([inc["priority"], inc["risk_score"], inc["category"], str(inc["title"])[:78],
+        title = str(inc["title"])
+        rows.append([inc["priority"], inc["risk_score"], inc["category"], title if len(title) <= 68 else title[:66] + "…",
                      inc["ai_next_action"] or "-", f"{float(inc['ai_grounded_ratio'] or 0):.0%}"])
     if len(rows) > 1:
-        tbl = table(s, 0.4, 1.75, 12.5, rows, [0.9, 0.7, 1.8, 6.1, 2.1, 0.9], size=11)
+        tbl = table(s, 0.4, 1.75, 12.5, rows, [0.9, 0.7, 1.85, 5.6, 2.45, 1.0], size=11)
         for i, inc in enumerate(n["incidents"][:6], start=1):
             tbl.cell(i, 0).text_frame.paragraphs[0].runs[0].font.color.rgb = P_COLOR.get(inc["priority"], DARK)
             tbl.cell(i, 0).text_frame.paragraphs[0].runs[0].font.bold = True
