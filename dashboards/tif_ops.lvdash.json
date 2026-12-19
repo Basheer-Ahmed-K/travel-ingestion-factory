@@ -4,10 +4,16 @@
       "name": "ds_latest_run",
       "displayName": "Latest pipeline run",
       "queryLines": [
-        "SELECT run_id, run_mode, status,\n",
-        "       initcap(replace(lower(status), '_', ' ')) AS status_label,\n",
-        "       triggered_by, executor, as_of, started_at, ended_at,\n",
-        "       round((unix_timestamp(coalesce(ended_at, current_timestamp())) - unix_timestamp(started_at)) / 60.0, 1) AS duration_min\n",
+        "SELECT run_id,\n",
+        "       concat(upper(substr(replace(run_mode, '_', ' '), 1, 1)), lower(substr(replace(run_mode, '_', ' '), 2))) AS run_mode,\n",
+        "       status,\n",
+        "       concat(upper(substr(replace(status, '_', ' '), 1, 1)), lower(substr(replace(status, '_', ' '), 2))) AS status_label,\n",
+        "       as_of, started_at, ended_at,\n",
+        "       round((unix_timestamp(coalesce(ended_at, current_timestamp())) - unix_timestamp(started_at)) / 60.0, 1) AS duration_min,\n",
+        "       coalesce(json_array_length(get_json_object(summary, '$.retried_steps')), 0) AS retried_steps,\n",
+        "       coalesce(try_cast(get_json_object(summary, '$.incidents') AS INT), 0) AS incidents_raised,\n",
+        "       (SELECT count(*) FROM basheer_k.ops.pipeline_runs) AS runs_to_date,\n",
+        "       triggered_by\n",
         "FROM basheer_k.ops.pipeline_runs\n",
         "ORDER BY started_at DESC\n",
         "LIMIT 1 "
@@ -17,12 +23,10 @@
       "name": "ds_runs",
       "displayName": "Pipeline runs",
       "queryLines": [
-        "SELECT run_id, run_mode, status,\n",
-        "       concat(CASE WHEN status = 'SUCCEEDED' THEN '\ud83d\udfe2 ' WHEN status = 'RUNNING' THEN '\u23f3 '\n",
-        "                   WHEN status IN ('SUCCEEDED_WITH_INCIDENTS', 'PARTIAL') THEN '\ud83d\udfe1 ' ELSE '\ud83d\udd34 ' END, status) AS status_display,\n",
+        "SELECT run_id, concat(upper(substr(replace(run_mode, '_', ' '), 1, 1)), lower(substr(replace(run_mode, '_', ' '), 2))) AS run_mode, status, concat(upper(substr(replace(status, '_', ' '), 1, 1)), lower(substr(replace(status, '_', ' '), 2))) AS status_label,\n",
         "       triggered_by, executor, as_of, started_at, ended_at,\n",
         "       round((unix_timestamp(coalesce(ended_at, current_timestamp())) - unix_timestamp(started_at)) / 60.0, 1) AS duration_min,\n",
-        "       try_cast(get_json_object(summary, '$.incidents') AS INT) AS incidents_created,\n",
+        "       coalesce(try_cast(get_json_object(summary, '$.incidents') AS INT), 0) AS incidents_created,\n",
         "       coalesce(json_array_length(get_json_object(summary, '$.retried_steps')), 0) AS retried_steps\n",
         "FROM basheer_k.ops.pipeline_runs\n",
         "ORDER BY started_at DESC "
@@ -52,8 +56,8 @@
         "  'Updated', 2, b.updated,\n",
         "  'Unchanged', 3, b.unchanged,\n",
         "  'Superseded', 4, b.superseded,\n",
-        "  'Duplicate (in batch)', 5, b.duplicate_in_batch,\n",
-        "  'Duplicate (replay)', 6, b.duplicate_replay,\n",
+        "  'Duplicate in batch', 5, b.duplicate_in_batch,\n",
+        "  'Duplicate replay', 6, b.duplicate_replay,\n",
         "  'Quarantined', 7, b.quarantined) d AS disposition, sort_order, records\n",
         "ORDER BY b.business_date, d.sort_order "
       ]
@@ -75,10 +79,9 @@
         "WITH latest AS (\n",
         "  SELECT run_id FROM basheer_k.ops.pipeline_runs ORDER BY started_at DESC LIMIT 1\n",
         ")\n",
-        "SELECT s.run_id, s.step_id, coalesce(s.source_id, '(pipeline)') AS step_scope, s.layer, s.attempt,\n",
-        "       concat(CASE s.status WHEN 'SUCCEEDED' THEN '\ud83d\udfe2 ' WHEN 'SUCCEEDED_AFTER_RETRY' THEN '\ud83d\udfe1 '\n",
-        "                            WHEN 'RETRYING' THEN '\ud83d\udfe0 ' WHEN 'FAILED' THEN '\ud83d\udd34 ' ELSE '\u26aa ' END, s.status) AS status_display,\n",
-        "       s.status, coalesce(s.error_class, '') AS error_class, left(coalesce(s.error_message, ''), 160) AS error_message,\n",
+        "SELECT s.run_id, s.step_id, coalesce(s.source_id, 'Pipeline') AS step_scope, s.layer, s.attempt,\n",
+        "       s.status, concat(upper(substr(replace(s.status, '_', ' '), 1, 1)), lower(substr(replace(s.status, '_', ' '), 2))) AS status_label,\n",
+        "       coalesce(s.error_class, '') AS error_class, left(coalesce(s.error_message, ''), 160) AS error_message,\n",
         "       s.started_at, s.ended_at, s.duration_s, s.rows_in, s.rows_out\n",
         "FROM basheer_k.ops.step_runs s\n",
         "JOIN latest l ON s.run_id = l.run_id\n",
@@ -91,7 +94,8 @@
       "queryLines": [
         "SELECT run_id, source_id, regexp_extract(coalesce(source_file, ''), '([^/]+)$', 1) AS file_name, business_date,\n",
         "       rule_id, dimension, on_fail, status, failed_count, total_count, fail_rate, tolerance, checked_at,\n",
-        "       CASE WHEN status IN ('FAIL', 'WARN') THEN concat_ws('|', run_id, rule_id, coalesce(source_file, '')) END AS breach_key\n",
+        "       CASE WHEN status IN ('FAIL', 'WARN') THEN concat_ws('|', run_id, rule_id, coalesce(source_file, '')) END AS breach_key,\n",
+        "       'Record fail rate' AS metric\n",
         "FROM basheer_k.ops.dq_results "
       ],
       "columns": [
@@ -106,13 +110,12 @@
       "name": "ds_dq_breaches",
       "displayName": "DQ rules in FAIL / WARN",
       "queryLines": [
-        "SELECT business_date, source_id, rule_id, dimension,\n",
-        "       concat(CASE status WHEN 'FAIL' THEN '\ud83d\udd34 ' ELSE '\ud83d\udfe1 ' END, status) AS status_display,\n",
-        "       status, on_fail, regexp_extract(coalesce(source_file, ''), '([^/]+)$', 1) AS file_name,\n",
+        "SELECT business_date, source_id, rule_id, dimension, status, on_fail,\n",
+        "       regexp_extract(coalesce(source_file, ''), '([^/]+)$', 1) AS file_name,\n",
         "       failed_count, total_count, fail_rate, tolerance, run_id, checked_at\n",
         "FROM basheer_k.ops.dq_results\n",
         "WHERE status IN ('FAIL', 'WARN')\n",
-        "ORDER BY CASE status WHEN 'FAIL' THEN 0 ELSE 1 END, fail_rate DESC, business_date DESC "
+        "ORDER BY CASE status WHEN 'FAIL' THEN 0 ELSE 1 END, business_date DESC, fail_rate DESC "
       ]
     },
     {
@@ -130,14 +133,13 @@
       "name": "ds_freshness",
       "displayName": "Freshness (latest check per source)",
       "queryLines": [
-        "SELECT source_id, rule_id, status,\n",
-        "       concat(CASE WHEN status IN ('PASS', 'WITHIN_TOLERANCE') THEN '\ud83d\udfe2 ' WHEN status = 'WARN' THEN '\ud83d\udfe1 '\n",
-        "                   ELSE '\ud83d\udd34 ' END, status) AS status_display,\n",
-        "       business_date,\n",
+        "SELECT source_id, rule_id, status, business_date,\n",
         "       get_json_object(details, '$.latest_business_date') AS latest_business_date,\n",
         "       get_json_object(details, '$.expected_business_date') AS expected_business_date,\n",
         "       try_cast(get_json_object(details, '$.lag_hours') AS DOUBLE) AS lag_hours,\n",
         "       try_cast(get_json_object(details, '$.sla_hours') AS DOUBLE) AS sla_hours,\n",
+        "       try_cast(get_json_object(details, '$.lag_hours') AS DOUBLE)\n",
+        "         / nullif(try_cast(get_json_object(details, '$.sla_hours') AS DOUBLE), 0) AS sla_used,\n",
         "       checked_at, run_id\n",
         "FROM basheer_k.ops.dq_results\n",
         "WHERE dimension = 'freshness'\n",
@@ -168,7 +170,7 @@
         ")\n",
         "SELECT source_id, business_date, source_id AS series, anomaly_score AS score FROM s\n",
         "UNION ALL\n",
-        "SELECT source_id, business_date, 'Threshold 35 (|z| >= 3.5)' AS series, 35.0D AS score FROM s\n",
+        "SELECT source_id, business_date, 'Threshold (score 35)' AS series, 35.0D AS score FROM s\n",
         "ORDER BY business_date "
       ]
     },
@@ -203,7 +205,7 @@
         "       iforest_flag, history_n, run_id\n",
         "FROM s\n",
         "WHERE is_anomaly\n",
-        "ORDER BY anomaly_score DESC, max_abs_z DESC, business_date DESC "
+        "ORDER BY business_date DESC, anomaly_score DESC, max_abs_z DESC "
       ]
     },
     {
@@ -211,14 +213,15 @@
       "displayName": "Incidents",
       "queryLines": [
         "SELECT incident_id, created_at, source_id, business_date, regexp_extract(coalesce(source_file, ''), '([^/]+)$', 1) AS file_name,\n",
-        "       category, error_class, title, affected_records, impact_amount, anomaly_score, risk_score, priority,\n",
-        "       concat(CASE priority WHEN 'P1' THEN '\ud83d\udd34 ' WHEN 'P2' THEN '\ud83d\udfe0 ' ELSE '\ud83d\udd35 ' END, priority) AS priority_display,\n",
-        "       status, ai_next_action, recommended_action, ai_confidence, ai_summary,\n",
+        "       category, concat(upper(substr(replace(category, '_', ' '), 1, 1)), lower(substr(replace(category, '_', ' '), 2))) AS category_label, error_class, title, affected_records, impact_amount,\n",
+        "       anomaly_score, risk_score, priority, status, concat(upper(substr(replace(status, '_', ' '), 1, 1)), lower(substr(replace(status, '_', ' '), 2))) AS status_label,\n",
+        "       concat(upper(substr(replace(ai_next_action, '_', ' '), 1, 1)), lower(substr(replace(ai_next_action, '_', ' '), 2))) AS ai_next_action, concat(upper(substr(replace(recommended_action, '_', ' '), 1, 1)), lower(substr(replace(recommended_action, '_', ' '), 2))) AS recommended_action,\n",
+        "       ai_confidence, ai_summary,\n",
         "       CASE WHEN status NOT LIKE 'RESOLVED%' AND status NOT IN ('CLOSED', 'DISMISSED') THEN incident_id END AS open_incident_id,\n",
         "       CASE WHEN priority = 'P1' AND status NOT LIKE 'RESOLVED%' AND status NOT IN ('CLOSED', 'DISMISSED') THEN incident_id END AS open_p1_incident_id,\n",
         "       updated_at, run_id\n",
         "FROM basheer_k.ops.incidents\n",
-        "ORDER BY risk_score DESC, created_at DESC "
+        "ORDER BY CASE WHEN status NOT LIKE 'RESOLVED%' AND status NOT IN ('CLOSED', 'DISMISSED') THEN 0 ELSE 1 END, risk_score DESC, created_at DESC "
       ]
     },
     {
@@ -289,8 +292,7 @@
       "name": "ds_publish_state",
       "displayName": "Gold publish state (latest per model/date)",
       "queryLines": [
-        "SELECT model_id, business_date, status,\n",
-        "       concat(CASE status WHEN 'PUBLISHED' THEN '\ud83d\udfe2 ' WHEN 'BLOCKED' THEN '\ud83d\udd34 ' ELSE '\u26aa ' END, status) AS status_display,\n",
+        "SELECT model_id, business_date, status, concat(upper(substr(replace(status, '_', ' '), 1, 1)), lower(substr(replace(status, '_', ' '), 2))) AS status_label,\n",
         "       coalesce(reason, '') AS reason, run_id, updated_at,\n",
         "       CASE WHEN status = 'BLOCKED' THEN concat_ws('|', model_id, cast(business_date AS STRING)) END AS blocked_key\n",
         "FROM basheer_k.ops.gold_publish_state\n",
@@ -311,7 +313,7 @@
             "name": "p1-title",
             "multilineTextboxSpec": {
               "lines": [
-                "## Travel Ingestion Factory \u00b7 Pipeline health"
+                "## Pipeline health"
               ]
             }
           },
@@ -327,7 +329,7 @@
             "name": "p1-subtitle",
             "multilineTextboxSpec": {
               "lines": [
-                "Metadata-driven Bronze \u2192 Silver \u2192 Gold runs. Every delivered file is reconciled: **rows in = inserted + updated + unchanged + superseded + duplicates + quarantined** (no silent data loss)."
+                "Is the factory running reliably? Latest run, volumes processed, self-healed retries and where every record ended up."
               ]
             }
           },
@@ -336,90 +338,6 @@
             "y": 1,
             "width": 12,
             "height": 1
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi-latest-status",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "ds_latest_run",
-                  "fields": [
-                    {
-                      "name": "status_label",
-                      "expression": "`status_label`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "status_label",
-                  "displayName": "Latest run status"
-                }
-              },
-              "frame": {
-                "title": "Latest run status",
-                "showTitle": true,
-                "description": "Most recent pipeline run",
-                "showDescription": true
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 2,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi-runs",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "ds_runs",
-                  "fields": [
-                    {
-                      "name": "count(run_id)",
-                      "expression": "COUNT(`run_id`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "count(run_id)",
-                  "displayName": "Pipeline runs"
-                }
-              },
-              "frame": {
-                "title": "Pipeline runs",
-                "showTitle": true,
-                "description": "All recorded runs",
-                "showDescription": true
-              }
-            }
-          },
-          "position": {
-            "x": 2,
-            "y": 2,
-            "width": 2,
-            "height": 3
           }
         },
         {
@@ -458,9 +376,9 @@
             }
           },
           "position": {
-            "x": 4,
+            "x": 0,
             "y": 2,
-            "width": 2,
+            "width": 3,
             "height": 3
           }
         },
@@ -508,9 +426,9 @@
             }
           },
           "position": {
-            "x": 6,
+            "x": 3,
             "y": 2,
-            "width": 2,
+            "width": 3,
             "height": 3
           }
         },
@@ -544,15 +462,15 @@
               "frame": {
                 "title": "Auto-recovered retries",
                 "showTitle": true,
-                "description": "Steps SUCCEEDED_AFTER_RETRY",
+                "description": "Steps that succeeded after a retry",
                 "showDescription": true
               }
             }
           },
           "position": {
-            "x": 8,
+            "x": 6,
             "y": 2,
-            "width": 2,
+            "width": 3,
             "height": 3
           }
         },
@@ -586,15 +504,145 @@
               "frame": {
                 "title": "Open incidents",
                 "showTitle": true,
-                "description": "Not resolved / closed",
+                "description": "Raised and not yet resolved",
                 "showDescription": true
               }
             }
           },
           "position": {
-            "x": 10,
+            "x": 9,
             "y": 2,
-            "width": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "latest-run",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest_run",
+                  "fields": [
+                    {
+                      "name": "status_label",
+                      "expression": "`status_label`"
+                    },
+                    {
+                      "name": "run_mode",
+                      "expression": "`run_mode`"
+                    },
+                    {
+                      "name": "as_of",
+                      "expression": "`as_of`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "duration_min",
+                      "expression": "`duration_min`"
+                    },
+                    {
+                      "name": "retried_steps",
+                      "expression": "`retried_steps`"
+                    },
+                    {
+                      "name": "incidents_raised",
+                      "expression": "`incidents_raised`"
+                    },
+                    {
+                      "name": "runs_to_date",
+                      "expression": "`runs_to_date`"
+                    },
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "status_label",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "run_mode",
+                    "displayName": "Mode"
+                  },
+                  {
+                    "fieldName": "as_of",
+                    "displayName": "Data as of"
+                  },
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "duration_min",
+                    "displayName": "Duration (min)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "retried_steps",
+                    "displayName": "Retried steps"
+                  },
+                  {
+                    "fieldName": "incidents_raised",
+                    "displayName": "Incidents raised",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "1"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#E08E2B"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "runs_to_date",
+                    "displayName": "Runs to date"
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "displayName": "Run ID"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Latest run",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
             "height": 3
           }
         },
@@ -657,49 +705,149 @@
                     "mappings": [
                       {
                         "value": "Inserted",
-                        "color": "#009E73"
+                        "color": "#0F766E"
                       },
                       {
                         "value": "Updated",
-                        "color": "#0072B2"
+                        "color": "#2B6CB0"
                       },
                       {
                         "value": "Unchanged",
-                        "color": "#9AA5B1"
+                        "color": "#8795A1"
                       },
                       {
                         "value": "Superseded",
-                        "color": "#56B4E9"
+                        "color": "#6B5CA5"
                       },
                       {
-                        "value": "Duplicate (in batch)",
-                        "color": "#E69F00"
+                        "value": "Duplicate in batch",
+                        "color": "#E3B341"
                       },
                       {
-                        "value": "Duplicate (replay)",
-                        "color": "#CC79A7"
+                        "value": "Duplicate replay",
+                        "color": "#E08E2B"
                       },
                       {
                         "value": "Quarantined",
-                        "color": "#D55E00"
+                        "color": "#D64545"
                       }
                     ]
                   },
-                  "displayName": "Disposition"
+                  "displayName": "Outcome"
                 }
               },
               "frame": {
-                "title": "Record dispositions per business date",
+                "title": "Record outcomes by business date",
                 "showTitle": true,
-                "description": "Where every ingested record went (stacked). Quarantined = held for repair, never dropped.",
+                "description": "Rows in = inserted + updated + unchanged + superseded + duplicates + quarantined",
                 "showDescription": true
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 12,
+            "y": 8,
+            "width": 8,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "dispositions-by-source",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dispositions",
+                  "fields": [
+                    {
+                      "name": "source_id",
+                      "expression": "`source_id`"
+                    },
+                    {
+                      "name": "sum(records)",
+                      "expression": "SUM(`records`)"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(records)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Share of records"
+                },
+                "y": {
+                  "fieldName": "source_id",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Source"
+                },
+                "color": {
+                  "fieldName": "disposition",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Inserted",
+                        "color": "#0F766E"
+                      },
+                      {
+                        "value": "Updated",
+                        "color": "#2B6CB0"
+                      },
+                      {
+                        "value": "Unchanged",
+                        "color": "#8795A1"
+                      },
+                      {
+                        "value": "Superseded",
+                        "color": "#6B5CA5"
+                      },
+                      {
+                        "value": "Duplicate in batch",
+                        "color": "#E3B341"
+                      },
+                      {
+                        "value": "Duplicate replay",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "Quarantined",
+                        "color": "#D64545"
+                      }
+                    ]
+                  },
+                  "displayName": "Outcome"
+                }
+              },
+              "frame": {
+                "title": "Record outcomes by source",
+                "showTitle": true,
+                "description": "Share of each feed's records",
+                "showDescription": true
+              },
+              "mark": {
+                "layout": "stack-100"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 8,
+            "width": 4,
             "height": 7
           }
         },
@@ -729,8 +877,8 @@
                       "expression": "`layer`"
                     },
                     {
-                      "name": "status_display",
-                      "expression": "`status_display`"
+                      "name": "status_label",
+                      "expression": "`status_label`"
                     },
                     {
                       "name": "attempt",
@@ -755,10 +903,6 @@
                     {
                       "name": "error_message",
                       "expression": "`error_message`"
-                    },
-                    {
-                      "name": "run_id",
-                      "expression": "`run_id`"
                     }
                   ],
                   "disaggregated": true
@@ -780,19 +924,36 @@
                   },
                   {
                     "fieldName": "step_scope",
-                    "displayName": "Source / scope"
+                    "displayName": "Source"
                   },
                   {
                     "fieldName": "layer",
                     "displayName": "Layer"
                   },
                   {
-                    "fieldName": "status_display",
+                    "fieldName": "status_label",
                     "displayName": "Status"
                   },
                   {
                     "fieldName": "attempt",
-                    "displayName": "Attempt"
+                    "displayName": "Attempt",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "2"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#E08E2B"
+                          }
+                        }
+                      ]
+                    }
                   },
                   {
                     "fieldName": "error_class",
@@ -820,24 +981,20 @@
                   {
                     "fieldName": "error_message",
                     "displayName": "Error"
-                  },
-                  {
-                    "fieldName": "run_id",
-                    "displayName": "Run"
                   }
                 ]
               },
               "frame": {
-                "title": "Latest run \u2013 step log",
+                "title": "Steps in the latest run",
                 "showTitle": true,
-                "description": "Each attempt is logged; transient failures are retried with back-off before a step is marked FAILED.",
+                "description": "Every attempt is logged; transient errors are retried with back-off",
                 "showDescription": true
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 12,
+            "y": 15,
             "width": 12,
             "height": 8
           }
@@ -856,40 +1013,36 @@
                       "expression": "`started_at`"
                     },
                     {
-                      "name": "run_id",
-                      "expression": "`run_id`"
-                    },
-                    {
                       "name": "run_mode",
                       "expression": "`run_mode`"
                     },
                     {
-                      "name": "status_display",
-                      "expression": "`status_display`"
-                    },
-                    {
-                      "name": "duration_min",
-                      "expression": "`duration_min`"
-                    },
-                    {
-                      "name": "incidents_created",
-                      "expression": "`incidents_created`"
-                    },
-                    {
-                      "name": "retried_steps",
-                      "expression": "`retried_steps`"
+                      "name": "status_label",
+                      "expression": "`status_label`"
                     },
                     {
                       "name": "as_of",
                       "expression": "`as_of`"
                     },
                     {
+                      "name": "duration_min",
+                      "expression": "`duration_min`"
+                    },
+                    {
+                      "name": "retried_steps",
+                      "expression": "`retried_steps`"
+                    },
+                    {
+                      "name": "incidents_created",
+                      "expression": "`incidents_created`"
+                    },
+                    {
                       "name": "triggered_by",
                       "expression": "`triggered_by`"
                     },
                     {
-                      "name": "executor",
-                      "expression": "`executor`"
+                      "name": "run_id",
+                      "expression": "`run_id`"
                     }
                   ],
                   "disaggregated": true
@@ -906,16 +1059,16 @@
                     "displayName": "Started"
                   },
                   {
-                    "fieldName": "run_id",
-                    "displayName": "Run"
-                  },
-                  {
                     "fieldName": "run_mode",
                     "displayName": "Mode"
                   },
                   {
-                    "fieldName": "status_display",
+                    "fieldName": "status_label",
                     "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "as_of",
+                    "displayName": "Data as of"
                   },
                   {
                     "fieldName": "duration_min",
@@ -929,24 +1082,20 @@
                     }
                   },
                   {
-                    "fieldName": "incidents_created",
-                    "displayName": "Incidents"
-                  },
-                  {
                     "fieldName": "retried_steps",
                     "displayName": "Retried steps"
                   },
                   {
-                    "fieldName": "as_of",
-                    "displayName": "As of"
+                    "fieldName": "incidents_created",
+                    "displayName": "Incidents raised"
                   },
                   {
                     "fieldName": "triggered_by",
                     "displayName": "Triggered by"
                   },
                   {
-                    "fieldName": "executor",
-                    "displayName": "Executor"
+                    "fieldName": "run_id",
+                    "displayName": "Run ID"
                   }
                 ]
               },
@@ -958,7 +1107,7 @@
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 23,
             "width": 12,
             "height": 5
           }
@@ -992,7 +1141,7 @@
             "name": "p2-subtitle",
             "multilineTextboxSpec": {
               "lines": [
-                "Rules are generated from source metadata across six dimensions. Breaching records are **quarantined with the rule that failed**; reconciliation proves rows in = rows classified for every file."
+                "Can we trust the data? Rule results by quality dimension, quarantined records, feed freshness and reconciliation."
               ]
             }
           },
@@ -1027,7 +1176,7 @@
               "encodings": {
                 "value": {
                   "fieldName": "count(rule_id)",
-                  "displayName": "DQ checks evaluated",
+                  "displayName": "Quality checks run",
                   "format": {
                     "type": "number",
                     "abbreviation": "compact",
@@ -1039,7 +1188,7 @@
                 }
               },
               "frame": {
-                "title": "DQ checks evaluated",
+                "title": "Quality checks run",
                 "showTitle": true,
                 "description": "Rule x file evaluations",
                 "showDescription": true
@@ -1077,13 +1226,13 @@
               "encodings": {
                 "value": {
                   "fieldName": "count(breach_key)",
-                  "displayName": "Rule breaches (FAIL / WARN)"
+                  "displayName": "Rule breaches"
                 }
               },
               "frame": {
-                "title": "Rule breaches (FAIL / WARN)",
+                "title": "Rule breaches",
                 "showTitle": true,
-                "description": "Rule x file results outside tolerance",
+                "description": "Checks in FAIL or WARN",
                 "showDescription": true
               }
             }
@@ -1133,7 +1282,7 @@
               "frame": {
                 "title": "Records quarantined",
                 "showTitle": true,
-                "description": "Held in silver.quarantine for repair / replay",
+                "description": "Held for repair, never dropped",
                 "showDescription": true
               }
             }
@@ -1175,7 +1324,7 @@
               "frame": {
                 "title": "Row-conservation breaches",
                 "showTitle": true,
-                "description": "Files where rows in != rows classified",
+                "description": "Files where rows in differ from rows out",
                 "showDescription": true
               }
             }
@@ -1185,6 +1334,92 @@
             "y": 2,
             "width": 3,
             "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "checks-by-dimension",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dq",
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dimension",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Dimension"
+                },
+                "y": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Share of checks"
+                },
+                "color": {
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "PASS",
+                        "color": "#0F766E"
+                      },
+                      {
+                        "value": "WITHIN_TOLERANCE",
+                        "color": "#5FB3A9"
+                      },
+                      {
+                        "value": "WARN",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "FAIL",
+                        "color": "#D64545"
+                      }
+                    ]
+                  },
+                  "displayName": "Result"
+                }
+              },
+              "frame": {
+                "title": "Check results by quality dimension",
+                "showTitle": true
+              },
+              "mark": {
+                "layout": "stack-100"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
           }
         },
         {
@@ -1203,6 +1438,10 @@
                     {
                       "name": "measure(Fail rate)",
                       "expression": "MEASURE(`Fail rate`)"
+                    },
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
                     }
                   ],
                   "disaggregated": false
@@ -1218,14 +1457,14 @@
                   "scale": {
                     "type": "categorical"
                   },
-                  "displayName": "DQ dimension"
+                  "displayName": "Dimension"
                 },
                 "y": {
                   "fieldName": "measure(Fail rate)",
                   "scale": {
                     "type": "quantitative"
                   },
-                  "displayName": "Failed records / evaluated",
+                  "displayName": "Failed / evaluated records",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
@@ -1234,20 +1473,31 @@
                     }
                   }
                 },
+                "color": {
+                  "fieldName": "metric",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Record fail rate",
+                        "color": "#D64545"
+                      }
+                    ]
+                  },
+                  "displayName": "Metric"
+                },
                 "label": {
                   "show": true
                 }
               },
               "frame": {
-                "title": "Fail rate by DQ dimension",
-                "showTitle": true,
-                "description": "Failed records divided by evaluated records, all checks in range",
-                "showDescription": true
+                "title": "Record fail rate by dimension",
+                "showTitle": true
               }
             }
           },
           "position": {
-            "x": 0,
+            "x": 6,
             "y": 5,
             "width": 6,
             "height": 6
@@ -1304,24 +1554,113 @@
                     "mappings": [
                       {
                         "value": "OPEN",
-                        "color": "#D55E00"
+                        "color": "#D64545"
+                      },
+                      {
+                        "value": "REPLAYED",
+                        "color": "#0F766E"
                       }
                     ]
                   },
-                  "displayName": "Quarantine status"
+                  "displayName": "Status"
                 }
               },
               "frame": {
                 "title": "Quarantined records by rule",
                 "showTitle": true,
-                "description": "Exploded from silver.quarantine.dq_errors (a record can break several rules)",
+                "description": "A record can break more than one rule",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "recon-checks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dq_recon",
+                  "fields": [
+                    {
+                      "name": "rule_id",
+                      "expression": "`rule_id`"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Checks"
+                },
+                "y": {
+                  "fieldName": "rule_id",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Rule"
+                },
+                "color": {
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "PASS",
+                        "color": "#0F766E"
+                      },
+                      {
+                        "value": "WITHIN_TOLERANCE",
+                        "color": "#5FB3A9"
+                      },
+                      {
+                        "value": "WARN",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "FAIL",
+                        "color": "#D64545"
+                      }
+                    ]
+                  },
+                  "displayName": "Result"
+                }
+              },
+              "frame": {
+                "title": "Reconciliation checks by rule",
+                "showTitle": true,
+                "description": "Row conservation per file and Gold totals",
                 "showDescription": true
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 5,
+            "y": 11,
             "width": 6,
             "height": 6
           }
@@ -1340,8 +1679,8 @@
                       "expression": "`source_id`"
                     },
                     {
-                      "name": "status_display",
-                      "expression": "`status_display`"
+                      "name": "status",
+                      "expression": "`status`"
                     },
                     {
                       "name": "latest_business_date",
@@ -1358,6 +1697,10 @@
                     {
                       "name": "sla_hours",
                       "expression": "`sla_hours`"
+                    },
+                    {
+                      "name": "sla_used",
+                      "expression": "`sla_used`"
                     },
                     {
                       "name": "checked_at",
@@ -1378,7 +1721,7 @@
                     "displayName": "Source"
                   },
                   {
-                    "fieldName": "status_display",
+                    "fieldName": "status",
                     "displayName": "Status"
                   },
                   {
@@ -1412,98 +1755,63 @@
                     }
                   },
                   {
+                    "fieldName": "sla_used",
+                    "displayName": "SLA used",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "1"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#D64545"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0.8"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#E08E2B"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
                     "fieldName": "checked_at",
-                    "displayName": "Checked at"
+                    "displayName": "Checked"
                   }
                 ]
               },
               "frame": {
-                "title": "Freshness SLA \u2013 latest check per source",
-                "showTitle": true
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 11,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "recon-checks",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "ds_dq_recon",
-                  "fields": [
-                    {
-                      "name": "rule_id",
-                      "expression": "`rule_id`"
-                    },
-                    {
-                      "name": "count(*)",
-                      "expression": "COUNT(`*`)"
-                    },
-                    {
-                      "name": "outcome",
-                      "expression": "`outcome`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "count(*)",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "displayName": "Checks"
-                },
-                "y": {
-                  "fieldName": "rule_id",
-                  "scale": {
-                    "type": "categorical"
-                  },
-                  "displayName": "Rule"
-                },
-                "color": {
-                  "fieldName": "outcome",
-                  "scale": {
-                    "type": "categorical",
-                    "mappings": [
-                      {
-                        "value": "Pass",
-                        "color": "#009E73"
-                      },
-                      {
-                        "value": "Fail",
-                        "color": "#D55E00"
-                      }
-                    ]
-                  },
-                  "displayName": "Outcome"
-                }
-              },
-              "frame": {
-                "title": "Reconciliation checks \u2013 pass vs fail",
+                "title": "Freshness by source",
                 "showTitle": true,
-                "description": "dimension = reconciliation (row conservation per file and Gold checks)",
+                "description": "Latest check per feed",
                 "showDescription": true
               }
             }
           },
           "position": {
-            "x": 6,
-            "y": 11,
-            "width": 6,
+            "x": 0,
+            "y": 17,
+            "width": 12,
             "height": 5
           }
         },
@@ -1521,8 +1829,8 @@
                       "expression": "`business_date`"
                     },
                     {
-                      "name": "status_display",
-                      "expression": "`status_display`"
+                      "name": "status",
+                      "expression": "`status`"
                     },
                     {
                       "name": "rule_id",
@@ -1575,7 +1883,7 @@
                     "displayName": "Business date"
                   },
                   {
-                    "fieldName": "status_display",
+                    "fieldName": "status",
                     "displayName": "Status"
                   },
                   {
@@ -1626,21 +1934,21 @@
                   },
                   {
                     "fieldName": "on_fail",
-                    "displayName": "On fail"
+                    "displayName": "Action"
                   }
                 ]
               },
               "frame": {
-                "title": "Rules in FAIL / WARN",
+                "title": "Rules that failed or warned",
                 "showTitle": true,
-                "description": "One row per rule x file outside tolerance; on_fail shows the enforced action",
+                "description": "One row per rule and file outside tolerance",
                 "showDescription": true
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 16,
+            "y": 22,
             "width": 12,
             "height": 7
           }
@@ -1674,7 +1982,7 @@
             "name": "p3-subtitle",
             "multilineTextboxSpec": {
               "lines": [
-                "Each batch is scored against its own history (robust z-score on median/MAD + isolation forest). **Score 35 = |z| 3.5 threshold.** Incidents are risk-scored, prioritised P1\u2013P3 and carry a recommended next action."
+                "What looks unusual, and what needs action? Batch anomaly scores against history and incidents ranked by risk."
               ]
             }
           },
@@ -1757,7 +2065,7 @@
               "frame": {
                 "title": "Flagged batches",
                 "showTitle": true,
-                "description": "max |z| >= 3.5 (score >= 35)",
+                "description": "Score 35 or more (|z| 3.5)",
                 "showDescription": true
               }
             }
@@ -1799,7 +2107,7 @@
               "frame": {
                 "title": "Open incidents",
                 "showTitle": true,
-                "description": "Not resolved / closed",
+                "description": "Raised and not yet resolved",
                 "showDescription": true
               }
             }
@@ -1903,8 +2211,24 @@
                     "type": "categorical",
                     "mappings": [
                       {
-                        "value": "Threshold 35 (|z| >= 3.5)",
-                        "color": "#D55E00"
+                        "value": "bookings",
+                        "color": "#2B6CB0"
+                      },
+                      {
+                        "value": "booking_updates",
+                        "color": "#6B5CA5"
+                      },
+                      {
+                        "value": "payments",
+                        "color": "#0F766E"
+                      },
+                      {
+                        "value": "property_ref",
+                        "color": "#1B3A57"
+                      },
+                      {
+                        "value": "Threshold (score 35)",
+                        "color": "#D64545"
                       }
                     ]
                   },
@@ -1914,7 +2238,7 @@
               "frame": {
                 "title": "Anomaly score by business date",
                 "showTitle": true,
-                "description": "Points above the red threshold line are flagged batches",
+                "description": "Points above the red line are flagged",
                 "showDescription": true
               }
             }
@@ -1922,6 +2246,266 @@
           "position": {
             "x": 0,
             "y": 5,
+            "width": 8,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "incidents-by-category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_incidents",
+                  "fields": [
+                    {
+                      "name": "category_label",
+                      "expression": "`category_label`"
+                    },
+                    {
+                      "name": "count(open_incident_id)",
+                      "expression": "COUNT(`open_incident_id`)"
+                    },
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "count(open_incident_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Open incidents"
+                },
+                "y": {
+                  "fieldName": "category_label",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Category"
+                },
+                "color": {
+                  "fieldName": "priority",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "P1",
+                        "color": "#D64545"
+                      },
+                      {
+                        "value": "P2",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "P3",
+                        "color": "#E3B341"
+                      }
+                    ]
+                  },
+                  "displayName": "Priority"
+                }
+              },
+              "frame": {
+                "title": "Open incidents by category",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "incidents",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_incidents",
+                  "fields": [
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    },
+                    {
+                      "name": "category_label",
+                      "expression": "`category_label`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "source_id",
+                      "expression": "`source_id`"
+                    },
+                    {
+                      "name": "business_date",
+                      "expression": "`business_date`"
+                    },
+                    {
+                      "name": "affected_records",
+                      "expression": "`affected_records`"
+                    },
+                    {
+                      "name": "impact_amount",
+                      "expression": "`impact_amount`"
+                    },
+                    {
+                      "name": "ai_next_action",
+                      "expression": "`ai_next_action`"
+                    },
+                    {
+                      "name": "status_label",
+                      "expression": "`status_label`"
+                    },
+                    {
+                      "name": "created_at",
+                      "expression": "`created_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "priority",
+                    "displayName": "Priority"
+                  },
+                  {
+                    "fieldName": "risk_score",
+                    "displayName": "Risk",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "70"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#D64545"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "40"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#E08E2B"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#E3B341"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "category_label",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Title"
+                  },
+                  {
+                    "fieldName": "source_id",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "business_date",
+                    "displayName": "Business date"
+                  },
+                  {
+                    "fieldName": "affected_records",
+                    "displayName": "Affected records"
+                  },
+                  {
+                    "fieldName": "impact_amount",
+                    "displayName": "Impact",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "ai_next_action",
+                    "displayName": "AI next action"
+                  },
+                  {
+                    "fieldName": "status_label",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "created_at",
+                    "displayName": "Raised"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Incidents by risk",
+                "showTitle": true,
+                "description": "Open incidents first, highest risk on top",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
             "width": 12,
             "height": 7
           }
@@ -1976,10 +2560,6 @@
                       "expression": "`other_drivers`"
                     },
                     {
-                      "name": "iforest_flag",
-                      "expression": "`iforest_flag`"
-                    },
-                    {
                       "name": "history_n",
                       "expression": "`history_n`"
                     }
@@ -2022,12 +2602,24 @@
                           "condition": {
                             "operand": {
                               "type": "data-value",
+                              "value": "70"
+                            },
+                            "operator": ">="
+                          },
+                          "backgroundColor": {
+                            "hex": "#D64545"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
                               "value": "35"
                             },
                             "operator": ">="
                           },
                           "backgroundColor": {
-                            "hex": "#F6C7B6"
+                            "hex": "#E08E2B"
                           }
                         }
                       ]
@@ -2050,23 +2642,40 @@
                   },
                   {
                     "fieldName": "top_value",
-                    "displayName": "Value"
+                    "displayName": "Value",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
                   },
                   {
                     "fieldName": "baseline_median",
-                    "displayName": "Baseline median"
+                    "displayName": "Typical value",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
                   },
                   {
                     "fieldName": "top_z",
-                    "displayName": "z"
+                    "displayName": "z",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
                   },
                   {
                     "fieldName": "other_drivers",
                     "displayName": "Other drivers"
-                  },
-                  {
-                    "fieldName": "iforest_flag",
-                    "displayName": "Isolation forest flag"
                   },
                   {
                     "fieldName": "history_n",
@@ -2075,181 +2684,16 @@
                 ]
               },
               "frame": {
-                "title": "Flagged batches \u2013 what drove the score",
+                "title": "Flagged batches and top drivers",
                 "showTitle": true
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 12,
+            "y": 19,
             "width": 12,
             "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "incidents",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "ds_incidents",
-                  "fields": [
-                    {
-                      "name": "priority_display",
-                      "expression": "`priority_display`"
-                    },
-                    {
-                      "name": "risk_score",
-                      "expression": "`risk_score`"
-                    },
-                    {
-                      "name": "category",
-                      "expression": "`category`"
-                    },
-                    {
-                      "name": "title",
-                      "expression": "`title`"
-                    },
-                    {
-                      "name": "source_id",
-                      "expression": "`source_id`"
-                    },
-                    {
-                      "name": "business_date",
-                      "expression": "`business_date`"
-                    },
-                    {
-                      "name": "affected_records",
-                      "expression": "`affected_records`"
-                    },
-                    {
-                      "name": "impact_amount",
-                      "expression": "`impact_amount`"
-                    },
-                    {
-                      "name": "ai_next_action",
-                      "expression": "`ai_next_action`"
-                    },
-                    {
-                      "name": "recommended_action",
-                      "expression": "`recommended_action`"
-                    },
-                    {
-                      "name": "status",
-                      "expression": "`status`"
-                    },
-                    {
-                      "name": "created_at",
-                      "expression": "`created_at`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "priority_display",
-                    "displayName": "Priority"
-                  },
-                  {
-                    "fieldName": "risk_score",
-                    "displayName": "Risk",
-                    "format": {
-                      "type": "number",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    },
-                    "style": {
-                      "type": "basic",
-                      "rules": [
-                        {
-                          "condition": {
-                            "operand": {
-                              "type": "data-value",
-                              "value": "70"
-                            },
-                            "operator": ">="
-                          },
-                          "backgroundColor": {
-                            "hex": "#F6C7B6"
-                          }
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "fieldName": "category",
-                    "displayName": "Category"
-                  },
-                  {
-                    "fieldName": "title",
-                    "displayName": "Title"
-                  },
-                  {
-                    "fieldName": "source_id",
-                    "displayName": "Source"
-                  },
-                  {
-                    "fieldName": "business_date",
-                    "displayName": "Business date"
-                  },
-                  {
-                    "fieldName": "affected_records",
-                    "displayName": "Affected records"
-                  },
-                  {
-                    "fieldName": "impact_amount",
-                    "displayName": "Impact",
-                    "format": {
-                      "type": "number-currency",
-                      "currencyCode": "USD",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 2
-                      }
-                    }
-                  },
-                  {
-                    "fieldName": "ai_next_action",
-                    "displayName": "AI next action"
-                  },
-                  {
-                    "fieldName": "recommended_action",
-                    "displayName": "Recommended action"
-                  },
-                  {
-                    "fieldName": "status",
-                    "displayName": "Status"
-                  },
-                  {
-                    "fieldName": "created_at",
-                    "displayName": "Created"
-                  }
-                ]
-              },
-              "frame": {
-                "title": "Incidents by risk",
-                "showTitle": true,
-                "description": "Sorted by risk score; incidents are raised by scheduled (non-backfill) runs",
-                "showDescription": true
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 18,
-            "width": 12,
-            "height": 7
           }
         }
       ]
@@ -2281,7 +2725,7 @@
             "name": "p4-subtitle",
             "multilineTextboxSpec": {
               "lines": [
-                "Gold models publish only clean business dates. **Value at risk** = amounts carried by quarantined + duplicate records; **held dates** are blocked from Gold until fixed."
+                "What is at stake in dollars? Published booking value, payment reconciliation and value held back by controls."
               ]
             }
           },
@@ -2331,7 +2775,7 @@
               "frame": {
                 "title": "Gross booking value",
                 "showTitle": true,
-                "description": "Gold, published dates",
+                "description": "Published Gold dates",
                 "showDescription": true
               }
             }
@@ -2469,13 +2913,13 @@
               "encodings": {
                 "value": {
                   "fieldName": "count(blocked_key)",
-                  "displayName": "Gold dates held (BLOCKED)"
+                  "displayName": "Gold dates held"
                 }
               },
               "frame": {
-                "title": "Gold dates held (BLOCKED)",
+                "title": "Gold dates held",
                 "showTitle": true,
-                "description": "Model x business date not published",
+                "description": "Business dates blocked from publishing",
                 "showDescription": true
               }
             }
@@ -2534,7 +2978,7 @@
                     "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 2
+                      "places": 1
                     }
                   },
                   "fields": [
@@ -2558,7 +3002,7 @@
           "position": {
             "x": 0,
             "y": 5,
-            "width": 7,
+            "width": 8,
             "height": 6
           }
         },
@@ -2589,13 +3033,6 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "destination_label",
-                  "scale": {
-                    "type": "categorical"
-                  },
-                  "displayName": "Destination (rank)"
-                },
-                "y": {
                   "fieldName": "sum(gross_booking_value)",
                   "scale": {
                     "type": "quantitative"
@@ -2607,23 +3044,30 @@
                     "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 2
+                      "places": 1
                     }
                   }
+                },
+                "y": {
+                  "fieldName": "destination_label",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Destination"
                 }
               },
               "frame": {
-                "title": "Top 10 destinations by gross booking value",
+                "title": "Top 10 destinations",
                 "showTitle": true,
-                "description": "Ranked on all published dates",
+                "description": "Ranked by gross booking value",
                 "showDescription": true
               }
             }
           },
           "position": {
-            "x": 7,
+            "x": 8,
             "y": 5,
-            "width": 5,
+            "width": 4,
             "height": 6
           }
         },
@@ -2667,23 +3111,23 @@
                     "mappings": [
                       {
                         "value": "MATCHED",
-                        "color": "#009E73"
-                      },
-                      {
-                        "value": "UNDERPAID",
-                        "color": "#E69F00"
-                      },
-                      {
-                        "value": "OVERPAID",
-                        "color": "#CC79A7"
-                      },
-                      {
-                        "value": "NO_PAYMENT",
-                        "color": "#D55E00"
+                        "color": "#0F766E"
                       },
                       {
                         "value": "CANCELLED",
-                        "color": "#9AA5B1"
+                        "color": "#8795A1"
+                      },
+                      {
+                        "value": "NO_PAYMENT",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "OVERPAID",
+                        "color": "#6B5CA5"
+                      },
+                      {
+                        "value": "UNDERPAID",
+                        "color": "#D64545"
                       }
                     ]
                   },
@@ -2694,7 +3138,7 @@
                 }
               },
               "frame": {
-                "title": "Payment reconciliation \u2013 bookings",
+                "title": "Reconciliation status by bookings",
                 "showTitle": true
               }
             }
@@ -2751,7 +3195,7 @@
                     "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 2
+                      "places": 1
                     }
                   }
                 },
@@ -2762,23 +3206,23 @@
                     "mappings": [
                       {
                         "value": "MATCHED",
-                        "color": "#009E73"
-                      },
-                      {
-                        "value": "UNDERPAID",
-                        "color": "#E69F00"
-                      },
-                      {
-                        "value": "OVERPAID",
-                        "color": "#CC79A7"
-                      },
-                      {
-                        "value": "NO_PAYMENT",
-                        "color": "#D55E00"
+                        "color": "#0F766E"
                       },
                       {
                         "value": "CANCELLED",
-                        "color": "#9AA5B1"
+                        "color": "#8795A1"
+                      },
+                      {
+                        "value": "NO_PAYMENT",
+                        "color": "#E08E2B"
+                      },
+                      {
+                        "value": "OVERPAID",
+                        "color": "#6B5CA5"
+                      },
+                      {
+                        "value": "UNDERPAID",
+                        "color": "#D64545"
                       }
                     ]
                   },
@@ -2786,7 +3230,7 @@
                 }
               },
               "frame": {
-                "title": "Payment reconciliation \u2013 booking value",
+                "title": "Reconciliation status by booking value",
                 "showTitle": true
               }
             }
@@ -2840,14 +3284,14 @@
                   "scale": {
                     "type": "quantitative"
                   },
-                  "displayName": "Amount (USD)",
+                  "displayName": "Amount",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
                     "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 2
+                      "places": 1
                     }
                   }
                 },
@@ -2858,15 +3302,15 @@
                     "mappings": [
                       {
                         "value": "Quarantined records",
-                        "color": "#D55E00"
+                        "color": "#D64545"
                       },
                       {
                         "value": "Duplicate records",
-                        "color": "#E69F00"
+                        "color": "#E08E2B"
                       }
                     ]
                   },
-                  "displayName": "Risk"
+                  "displayName": "Held because"
                 }
               },
               "frame": {
@@ -2892,16 +3336,16 @@
                   "datasetName": "ds_publish_state",
                   "fields": [
                     {
-                      "name": "status_display",
-                      "expression": "`status_display`"
-                    },
-                    {
-                      "name": "model_id",
-                      "expression": "`model_id`"
+                      "name": "status_label",
+                      "expression": "`status_label`"
                     },
                     {
                       "name": "business_date",
                       "expression": "`business_date`"
+                    },
+                    {
+                      "name": "model_id",
+                      "expression": "`model_id`"
                     },
                     {
                       "name": "reason",
@@ -2926,16 +3370,16 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "status_display",
+                    "fieldName": "status_label",
                     "displayName": "Status"
-                  },
-                  {
-                    "fieldName": "model_id",
-                    "displayName": "Gold model"
                   },
                   {
                     "fieldName": "business_date",
                     "displayName": "Business date"
+                  },
+                  {
+                    "fieldName": "model_id",
+                    "displayName": "Gold model"
                   },
                   {
                     "fieldName": "reason",
@@ -2947,13 +3391,15 @@
                   },
                   {
                     "fieldName": "run_id",
-                    "displayName": "Run"
+                    "displayName": "Run ID"
                   }
                 ]
               },
               "frame": {
-                "title": "Gold publish state (held dates first)",
-                "showTitle": true
+                "title": "Gold publish status by date",
+                "showTitle": true,
+                "description": "Held dates first",
+                "showDescription": true
               }
             }
           },
@@ -3513,38 +3959,39 @@
   ],
   "uiSettings": {
     "theme": {
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 8,
+      "widgetHeaderAlignment": "LEFT",
       "canvasBackgroundColor": {
-        "light": "#F7F9FB",
-        "dark": "#1F272D"
+        "light": "#F5F7FA",
+        "dark": "#0E1A26"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
-        "dark": "#11171C"
+        "dark": "#13212F"
       },
       "widgetBorderColor": {
         "light": "#FFFFFF",
-        "dark": "#11171C"
+        "dark": "#13212F"
       },
       "fontColor": {
-        "light": "#11171C",
-        "dark": "#E8ECF0"
+        "light": "#0B1F33",
+        "dark": "#E6ECF2"
       },
       "selectionColor": {
-        "light": "#2272B4",
-        "dark": "#8ACAFF"
+        "light": "#2B6CB0",
+        "dark": "#8CC2F0"
       },
       "visualizationColors": [
-        "#0072B2",
-        "#E69F00",
-        "#009E73",
-        "#CC79A7",
-        "#56B4E9",
-        "#D55E00",
-        "#F0E442",
-        "#7F8C9B"
-      ],
-      "widgetHeaderAlignment": "LEFT",
-      "widgetCornerRadius": 8
+        "#0F766E",
+        "#2B6CB0",
+        "#6B5CA5",
+        "#E08E2B",
+        "#D64545",
+        "#8795A1",
+        "#5FB3A9",
+        "#1B3A57"
+      ]
     }
   }
 }

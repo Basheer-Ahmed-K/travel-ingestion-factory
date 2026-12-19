@@ -18,9 +18,9 @@ from pptx.util import Emu, Inches, Pt
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-NAVY, ORANGE, TEAL = RGBColor(0x1B, 0x31, 0x39), RGBColor(0xFF, 0x36, 0x21), RGBColor(0x00, 0x8C, 0x8C)
-GREY, LIGHT, WHITE, DARK = RGBColor(0x5F, 0x6B, 0x73), RGBColor(0xF3, 0xF5, 0xF6), RGBColor(0xFF, 0xFF, 0xFF), RGBColor(0x22, 0x22, 0x22)
-P_COLOR = {"P1": RGBColor(0xD6, 0x28, 0x28), "P2": RGBColor(0xF2, 0x8C, 0x28), "P3": RGBColor(0xE0, 0xB0, 0x00)}
+NAVY, ORANGE, TEAL = RGBColor(0x0B, 0x1F, 0x33), RGBColor(0x0F, 0x76, 0x6E), RGBColor(0x2B, 0x6C, 0xB0)
+GREY, LIGHT, WHITE, DARK = RGBColor(0x4A, 0x5B, 0x6C), RGBColor(0xF5, 0xF7, 0xFA), RGBColor(0xFF, 0xFF, 0xFF), RGBColor(0x0B, 0x1F, 0x33)
+P_COLOR = {"P1": RGBColor(0xD6, 0x45, 0x45), "P2": RGBColor(0xE0, 0x8E, 0x2B), "P3": RGBColor(0xC9, 0x9A, 0x22)}
 
 
 # ----------------------------------------------------------------------------------------- numbers
@@ -362,21 +362,32 @@ def build(n: dict, out: Path) -> None:
         f"Reconciled|Gold = Silver: {int(float(rec.get('gold_bookings', 0))):,} bookings · "
         f"${float(rec.get('gold_value', 0)):,.2f} booking value"], size=15)
 
-    # 10 front ends
+    # 10 front ends (real screenshots, falls back to text cards when the assets are missing)
     s = new_slide(prs, "Ops console and AI/BI dashboard", "Same truth for engineers and business consumers",
-                  "Add screenshots of the app (incident detail + dry run) and the dashboard pages here in Canva.")
-    card(s, 0.5, 1.6, 6.0, 4.9, "Streamlit Databricks App (user authorization)",
-         "• Pipeline health: record accounting per file, steps & retries, JSON run log\n"
-         "• Incident queue by risk → evidence, risk breakdown, Claude's explanation with confidence & grounding\n"
-         "• Dry run (safe test mode) → approve / reject → audit trail\n"
-         "• Record tracer: landing file → Bronze → ledger → Silver / quarantine → Gold\n"
-         "• Metadata registry: sources, rules, approved contract changes", accent=NAVY, body_size=14)
-    card(s, 6.9, 1.6, 6.0, 4.9, "AI/BI dashboard (4 pages)",
-         "• Pipeline health: runs, files, records, auto-recovered retries, dispositions\n"
-         "• Data quality: fail rate by dimension, quarantined by rule, freshness, reconciliation\n"
-         "• Anomalies & incidents: score trend with threshold, flagged batches, incidents by risk\n"
-         "• Business impact: booking value, top destinations, payment reconciliation, value at risk, held dates",
-         accent=TEAL, body_size=14)
+                  "Left: the Databricks App incident view with the advisory AI explanation. Right: the AI/BI dashboard.")
+    assets = ROOT / "deck" / "assets"
+    app_img, dash_img = assets / "app_incident.png", assets / "dashboard_overview.png"
+    if app_img.exists() and dash_img.exists():
+        for x, img, label in ((0.5, app_img, "Ops console · Databricks App · incident, evidence, AI explanation, approval"),
+                              (6.85, dash_img, "AI/BI dashboard · pipeline health, quality, incidents, business impact")):
+            frame = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(1.6), Inches(5.95), Inches(4.75))
+            frame.adjustments[0] = 0.03
+            frame.fill.solid()
+            frame.fill.fore_color.rgb = LIGHT
+            frame.line.color.rgb = RGBColor(0xE3, 0xE8, 0xEE)
+            pic = s.shapes.add_picture(str(img), Inches(x + 0.12), Inches(1.72), width=Inches(5.71))
+            if pic.height > Inches(4.5):
+                ratio = Inches(4.5) / pic.height
+                pic.height, pic.width = Inches(4.5), int(pic.width * ratio)
+            text(s, x, 6.45, 5.95, 0.4, label, size=12, color=GREY)
+    else:
+        card(s, 0.5, 1.6, 6.0, 4.9, "Streamlit Databricks App (user authorization)",
+             "• Pipeline health: record accounting per file, steps & retries, JSON run log\n"
+             "• Incident queue by risk → evidence, risk breakdown, Claude's explanation with confidence & grounding\n"
+             "• Dry run (safe test mode) → approve / reject → audit trail\n"
+             "• Record tracer: landing file → Bronze → ledger → Silver / quarantine → Gold", accent=NAVY, body_size=14)
+        card(s, 6.9, 1.6, 6.0, 4.9, "AI/BI dashboard (4 pages)",
+             "• Pipeline health · Data quality · Anomalies & incidents · Business impact", accent=TEAL, body_size=14)
 
     # 11 value + responsible AI
     big = [i for i in n["incidents"] if i["category"] in ("DUPLICATE_BATCH", "DEPENDENCY", "DATA_QUALITY")]

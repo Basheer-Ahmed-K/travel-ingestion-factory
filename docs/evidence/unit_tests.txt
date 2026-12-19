@@ -1,7 +1,7 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.12.14, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Basheer�AhmedK\.venvs\travel-ingestion-factory\Scripts\python.exe
+platform win32 -- Python 3.12.14, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Basheer AhmedK\.venvs\travel-ingestion-factory\Scripts\python.exe
 cachedir: .pytest_cache
-rootdir: C:\Users\Basheer�AhmedK\OneDrive - DIGGIBYTE TECHNOLOGIES PRIVATE LIMITED\Documents\Contribution\AI Hackathon
+rootdir: C:\Users\Basheer AhmedK\OneDrive - DIGGIBYTE TECHNOLOGIES PRIVATE LIMITED\Documents\Contribution\AI Hackathon
 configfile: pyproject.toml
 testpaths: tests
 plugins: anyio-4.16.0
@@ -34,4 +34,4 @@ tests/test_sqlgen.py::test_snapshot_sources_skip_replay_detection PASSED [ 92%]
 tests/test_sqlgen.py::test_silver_merge_is_sequence_guarded_and_idempotent PASSED [ 96%]
 tests/test_sqlgen.py::test_copy_into_keeps_file_lineage_and_evolves_schema PASSED [100%]
 
-============================= 26 passed in 19.39s =============================
+============================= 26 passed in 11.45s =============================

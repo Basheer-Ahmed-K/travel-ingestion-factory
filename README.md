@@ -16,11 +16,16 @@ AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (d
 | Orchestration | [`databricks.yml`](databricks.yml) – serverless job `tif-factory-run` (`max_concurrent_runs: 1`) |
 | Ops console | [`app/app.py`](app/app.py) – Streamlit Databricks App |
 | Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard |
-| Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → [`data/generated`](data/generated) (committed sample data + `labels.json`) |
+| Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → `data/generated/` (deterministic, seed 42; regenerate in any workspace) · fault excerpts in [`data/samples`](data/samples) |
 | Architecture | [`docs/architecture.md`](docs/architecture.md) |
+| Demo video | ~6 min narrated walkthrough – see the repository **Releases** (`Travel_Ingestion_Factory_demo.mp4`) |
 | Demo script | [`docs/demo-script.md`](docs/demo-script.md) |
-| Deck | [`deck/Travel_Ingestion_Factory_DE-017.pptx`](deck) – built from live run numbers by `python deck/build_deck.py` |
+| Deck | [`deck/Travel_Ingestion_Factory_DE-017.pptx`](deck) – built from live run numbers by `python deck/build_deck.py`, real screenshots in [`deck/assets`](deck/assets) |
 | Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence |
+
+**Design system** (deck, ops console and dashboard share it): ink `#0B1F33`, teal `#0F766E` (primary / good),
+blue `#2B6CB0` (selection), coral `#D64545` / amber `#E08E2B` / yellow `#E3B341` (P1 / P2 / P3 and alerts), slate
+neutrals, Inter type, no decorative imagery – every visual is a real screenshot or real data.
 
 ## 1. The problem, in one paragraph
 
@@ -90,7 +95,7 @@ $env:DATABRICKS_CONFIG_PROFILE = "hackathon"
 # 3. Create schemas, landing volume, ops tables and sync the metadata registry
 python tif.py setup
 
-# 4. (optional) regenerate the sample feeds from samples.wanderbricks – committed copies already exist in data/generated
+# 4. Generate the feed files from samples.wanderbricks (deterministic; writes data/generated/ and labels.json)
 python data_gen/generate_feeds.py --profile hackathon
 
 # 5. Deploy the serverless job and the ops console
@@ -137,7 +142,7 @@ python tif.py status
 | Bronze / Silver / Gold responsibilities | `docs/architecture.md` §3 |
 | Incremental processing | `COPY INTO` file tracking + pending-batch commits (`ops.batch_commits`), Gold `REPLACE WHERE` for touched dates |
 | Schema, completeness, uniqueness, freshness, reconciliation checks | `ops.dq_results` (dimension column), `engine._write_dq_results`, `engine.freshness_check`, Gold reconciliation |
-| Normal records, late arrivals, duplicates, malformed values, evolving source | `data_gen/generate_feeds.py`, `data/generated/labels.json` |
+| Normal records, late arrivals, duplicates, malformed values, evolving source | `data_gen/generate_feeds.py`, `data/samples/labels.json`, `data/samples/*_excerpt.*` |
 | Safe retries, idempotency, avoid silent data loss | `errors.run_with_retry` (TRANSIENT only), sequence-guarded `MERGE`, row conservation, `--inject-transient booking_updates:after_copy` demo |
 | Distinguish transient vs source-data vs dependency | `errors.classify_error`, `ops.step_runs.error_class`, incident `error_class` |
 | Affected records / datasets | `ops.record_ledger`, `silver.quarantine`, `ops.batch_metrics`, `ops.gold_publish_state`, record tracer |

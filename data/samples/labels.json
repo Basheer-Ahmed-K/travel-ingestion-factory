@@ -1,0 +1,192 @@
+{
+  "planted_history_anomalies": [
+    {
+      "source_id": "bookings",
+      "business_date": "2026-11-20",
+      "file": "bookings_2026-11-20.csv",
+      "anomaly_type": "volume_drop",
+      "description": "Partial CRM extract: only ~25% of the day's bookings"
+    },
+    {
+      "source_id": "booking_updates",
+      "business_date": "2026-11-27",
+      "file": "booking_updates_2026-11-27.json",
+      "anomaly_type": "null_status_burst",
+      "description": "30% of partner events arrive without a status"
+    },
+    {
+      "source_id": "payments",
+      "business_date": "2026-12-03",
+      "file": "payments_2026-12-03.parquet",
+      "anomaly_type": "amount_unit_error",
+      "description": "Gateway sent amounts in cents (x100) - passes every row rule"
+    },
+    {
+      "source_id": "bookings",
+      "business_date": "2026-12-09",
+      "file": "bookings_2026-12-09.csv",
+      "anomaly_type": "duplicate_burst",
+      "description": "25% of rows duplicated inside the extract"
+    },
+    {
+      "source_id": "booking_updates",
+      "business_date": "2026-12-12",
+      "file": "booking_updates_2026-12-12.json",
+      "anomaly_type": "late_event_burst",
+      "description": "35% of events are 4 days late"
+    }
+  ],
+  "day2_faults": [
+    {
+      "source_id": "bookings",
+      "file": "bookings_2026-12-18.csv",
+      "fault": "invalid_values",
+      "records": 24
+    },
+    {
+      "source_id": "booking_updates",
+      "file": "booking_updates_2026-12-18.json",
+      "fault": "schema_drift",
+      "new_columns": [
+        "channel",
+        "cancellation_reason"
+      ]
+    },
+    {
+      "source_id": "booking_updates",
+      "file": "booking_updates_2026-12-18.json",
+      "fault": "late_out_of_order",
+      "stale_events": 12,
+      "late_new_events": 8
+    },
+    {
+      "source_id": "bookings",
+      "file": "bookings_2026-12-17_resend.csv",
+      "fault": "duplicate_batch"
+    },
+    {
+      "source_id": "property_ref",
+      "file": "property_ref_2026-12-18.csv",
+      "fault": "missing_dependency",
+      "note": "withheld until stage day2_late"
+    },
+    {
+      "source_id": "payments",
+      "file": "payments_2026-12-18.parquet",
+      "fault": "delayed_file",
+      "note": "withheld until stage day2_late"
+    },
+    {
+      "source_id": "booking_updates",
+      "fault": "transient_503",
+      "note": "runtime flag --inject-transient"
+    },
+    {
+      "source_id": "booking_updates",
+      "file": "booking_updates_2026-12-18_part2.json",
+      "fault": "late_v2_micro_batch",
+      "note": "stage day2_late; carries channel/cancellation_reason"
+    }
+  ],
+  "invalid_records": [
+    {
+      "booking_id": "33193",
+      "kind": "negative_amount"
+    },
+    {
+      "booking_id": "2795",
+      "kind": "bad_status"
+    },
+    {
+      "booking_id": "982",
+      "kind": "dates_reversed"
+    },
+    {
+      "booking_id": "49307",
+      "kind": "bad_date"
+    },
+    {
+      "booking_id": "29263",
+      "kind": "null_key"
+    },
+    {
+      "booking_id": "33240",
+      "kind": "bad_guests"
+    },
+    {
+      "booking_id": "66621",
+      "kind": "negative_amount"
+    },
+    {
+      "booking_id": "48130",
+      "kind": "bad_status"
+    },
+    {
+      "booking_id": "7430",
+      "kind": "dates_reversed"
+    },
+    {
+      "booking_id": "25634",
+      "kind": "bad_date"
+    },
+    {
+      "booking_id": "28154",
+      "kind": "null_key"
+    },
+    {
+      "booking_id": "58607",
+      "kind": "bad_guests"
+    },
+    {
+      "booking_id": "22428",
+      "kind": "negative_amount"
+    },
+    {
+      "booking_id": "25956",
+      "kind": "bad_status"
+    },
+    {
+      "booking_id": "18430",
+      "kind": "dates_reversed"
+    },
+    {
+      "booking_id": "66670",
+      "kind": "bad_date"
+    },
+    {
+      "booking_id": "56878",
+      "kind": "null_key"
+    },
+    {
+      "booking_id": "69186",
+      "kind": "bad_guests"
+    },
+    {
+      "booking_id": "65420",
+      "kind": "negative_amount"
+    },
+    {
+      "booking_id": "23625",
+      "kind": "bad_status"
+    },
+    {
+      "booking_id": "53618",
+      "kind": "dates_reversed"
+    },
+    {
+      "booking_id": "32787",
+      "kind": "bad_date"
+    },
+    {
+      "booking_id": "44844",
+      "kind": "null_key"
+    },
+    {
+      "booking_id": "71099",
+      "kind": "bad_guests"
+    }
+  ],
+  "seed": 42,
+  "source": "samples.wanderbricks",
+  "redate_offset_days": 507
+}
