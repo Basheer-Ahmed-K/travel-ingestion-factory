@@ -3992,6 +3992,11 @@
         "#5FB3A9",
         "#1B3A57"
       ]
+    },
+    "genieSpace": {
+      "isEnabled": true,
+      "overrideId": "01f1fb8988d9185c9c4fd554c27438ab",
+      "enablementMode": "ENABLED"
     }
   }
 }

@@ -5,8 +5,12 @@
 > losing data.**
 
 Diggibyte AI Day hackathon · Databricks (Unity Catalog, serverless SQL warehouse, serverless Jobs, Databricks Apps,
-AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (derived from Databricks' approved
+AI/BI dashboards, Genie, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (derived from Databricks' approved
 `samples.wanderbricks` dataset).
+
+> **Reviewing this repository?** [`EVALUATION.md`](EVALUATION.md) maps every judging criterion to the code, the
+> evidence and a command that reproduces it, and lists the known limitations. [`llms.txt`](llms.txt) is a plain index
+> of the repository for AI-assisted review.
 
 | | |
 |---|---|
@@ -15,13 +19,14 @@ AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (d
 | Gold logic | [`sql/gold/*.sql`](sql/gold) |
 | Orchestration | [`databricks.yml`](databricks.yml) – serverless job `tif-factory-run` (`max_concurrent_runs: 1`) |
 | Ops console | [`app/app.py`](app/app.py) – Streamlit Databricks App |
-| Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard |
+| Ask the factory (iteration 2) | Genie space generated from [`config/assistant.yml`](config/assistant.yml) by `python tif.py genie-sync`; app tab + dashboard "Ask Genie"; design in [`docs/iteration-2-ask-the-factory.md`](docs/iteration-2-ask-the-factory.md) |
+| Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard (Genie space linked) |
 | Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → `data/generated/` (deterministic, seed 42; regenerate in any workspace) · fault excerpts in [`data/samples`](data/samples) |
 | Architecture | [`docs/architecture.md`](docs/architecture.md) |
-| Demo video | 5 min 18 s narrated walkthrough – [`Travel_Ingestion_Factory_demo.mp4`](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/download/v1.0/Travel_Ingestion_Factory_demo.mp4) ([release v1.0](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/tag/v1.0) also has the deck as PPTX and PDF) |
+| Demo video | 6 min 22 s narrated walkthrough incl. iteration 2 – [`Travel_Ingestion_Factory_demo.mp4`](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/download/v1.1/Travel_Ingestion_Factory_demo.mp4) ([release v1.1](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/tag/v1.1) also has the deck as PPTX and PDF; iteration 1 is [v1.0](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/tag/v1.0)) |
 | Demo script | [`docs/demo-script.md`](docs/demo-script.md) |
 | Deck | [`deck/Travel_Ingestion_Factory_DE-017.pptx`](deck) – built from live run numbers by `python deck/build_deck.py`, real screenshots in [`deck/assets`](deck/assets) |
-| Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence |
+| Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence, Genie answer accuracy |
 
 **Design system** (deck, ops console and dashboard share it): ink `#0B1F33`, teal `#0F766E` (primary / good),
 blue `#2B6CB0` (selection), coral `#D64545` / amber `#E08E2B` / yellow `#E3B341` (P1 / P2 / P3 and alerts), slate
@@ -66,17 +71,24 @@ anomaly/risk score, an AI explanation grounded in evidence, a BI view and an app
 * **Ops console (Databricks App)** – pipeline health and record accounting, incident queue, evidence, AI explanation,
   **dry run (safe test mode) → named approval → deterministic execution**, append-only audit trail, record tracer.
 * **AI/BI dashboard** – pipeline health, data quality, anomalies & incidents, business impact.
+* **Ask the factory (iteration 2)** – business users ask in plain English (*"how many pipeline runs failed?"*, *"what
+  is the value at risk by source?"*). A **Databricks Genie** space over 10 governed tables answers with the signed-in
+  user's permissions (on-behalf-of), read-only, and shows the SQL behind every answer. The space is generated from
+  [`config/assistant.yml`](config/assistant.yml) – the same metadata-first principle as the factory – and its 8
+  certified questions double as a no-AI fallback and as ground truth for an accuracy benchmark. The same space sits
+  behind the dashboard's "Ask Genie" button.
 
 ## 3. Results (from the runs in the workspace)
 
 | Evidence | Result |
 |---|---|
-| Unit tests | 26 passed – [`docs/evidence/unit_tests.txt`](docs/evidence/unit_tests.txt) |
+| Unit tests | 31 passed – [`docs/evidence/unit_tests.txt`](docs/evidence/unit_tests.txt) |
 | Anomaly model (132 history batches, 5 planted anomalies) | robust z: precision 1.0, recall 1.0, F1 1.0 · IsolationForest: precision 0.625, recall 1.0, F1 0.77 – [`docs/evidence/model_evaluation.md`](docs/evidence/model_evaluation.md) (re-run after a full reset gave identical results) |
 | Backfill (33 days, 36,773 records, 132 files) | row conservation true for every file; Gold published for 33 dates |
 | Day 1 – happy path (serverless Databricks Job) | 1,812 records, all files conserved; one **P3** (3 negative partner amounts, 0.4 %) explained by Claude |
 | Day 2 – seven injected faults (serverless Databricks Job) | transient reset after `COPY INTO` → retried, 0 duplicates; 5 incidents: **P1** duplicate resend (382/382 suppressed, $205,536 not double-counted), **P1** late payments (30 h vs 26 h SLA), **P2** schema drift (939 rows, held for approval), **P2** Gold held for 2026-12-18 (missing reference extract), **P2** 24 bookings quarantined (6.1 %, robust z 4.1) – every AI explanation 100 % grounded, all actions allow-listed |
 | Recovery (approve → replay → late files) | schema change promoted; 4 `CONFIRMD` bookings replayed and merged (20 stay quarantined); held date released; Gold = Silver to the cent |
+| Ask the factory – Genie accuracy (8 certified questions, asked as paraphrases in fresh conversations) | latest run **8 of 8** answers match the certified SQL result, median 15.6 s; all runs kept (7/8, 6/8 under a stricter v1 checker – both misses were checker false negatives, reviewed by hand) – [`docs/evidence/assistant_evaluation.md`](docs/evidence/assistant_evaluation.md) |
 | Full trace of every run | [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) (`python tif.py evidence`) |
 
 ## 4. Setup (≈10 minutes)
@@ -101,6 +113,11 @@ python data_gen/generate_feeds.py --profile hackathon
 # 5. Deploy the serverless job and the ops console
 databricks bundle deploy -t dev -p hackathon
 .\scripts\deploy_app.ps1 -Profile hackathon      # or run locally: streamlit run app/app.py
+
+# 6. Iteration 2 - create the Genie space from config/assistant.yml (writes space_id back) and benchmark it
+python tif.py genie-sync
+python tif.py assistant-eval
+#    The app needs user authorization scopes "sql" and "dashboards.genie" (each user consents once)
 ```
 
 ## 5. Demo walkthrough (reproduces everything)
@@ -130,6 +147,9 @@ databricks bundle run tif_factory -t dev -p hackathon --params "mode=daily,as_of
 # Trace any booking from landing file to Gold
 python tif.py trace --booking-id <id>
 python tif.py status
+
+# Iteration 2 - ask in the app ("Ask the factory" tab) or on the dashboard ("Ask Genie"), e.g.
+#   "How many pipeline runs failed?" · "How much money is at risk per source?" · "Which steps were retried, and why?"
 ```
 
 ## 6. Mapping to the DE-017 brief
@@ -151,6 +171,7 @@ python tif.py status
 | Controlled approval / safe test mode for data-changing actions | `src/factory/actions.py`, `ops.action_audit`, app "dry run → approve" |
 | BI view: health, quality, affected records, business impact | AI/BI dashboard |
 | Structured logs, error handling, run status | `ops.run_log`, `ops.step_runs`, `ops.pipeline_runs` |
+| Business self-service questions (iteration 2) | `config/assistant.yml`, `src/factory/assistant.py`, app tab "Ask the factory", dashboard `uiSettings.genieSpace`, `docs/evidence/assistant_evaluation.md` |
 
 ## 7. Responsible AI
 
@@ -162,6 +183,9 @@ python tif.py status
 * Nothing the model returns is executed. Data-changing actions require a dry run and a named approver; every event is
   appended to `ops.action_audit` with table versions for rollback.
 * Cost control: one call per incident (max 8 per run), calls logged in `ops.ai_calls`.
+* Ask the factory: Genie runs with the signed-in user's permissions and only reads; the app never executes
+  model-generated SQL itself; every answer shows its SQL and says whether it came from Genie or a certified query;
+  the chatbot cannot trigger corrective actions (those stay behind dry run + named approval).
 
 ## 8. Assumptions
 
@@ -180,6 +204,10 @@ python tif.py status
 * Single-writer design (`max_concurrent_runs: 1` + run lock); per-source parallelism via Jobs `for_each` is a next step.
 * Alerting is in-app/dashboard; SQL Alerts / Slack notifications on P1 incidents would be added next.
 * COPY INTO is ideal for this bounded batch-file workload; very high file volumes would move to Auto Loader.
+* Ask the factory: Genie answers take ~15 s (certified answers are instant); the accuracy benchmark has 8 questions
+  and our own paraphrases, so it is a sanity check, not a full evaluation. Next: Slack / Teams via the Genie
+  Conversation API, the benchmark in CI on metadata changes, user feedback that promotes frequent questions to
+  certified ones ([roadmap](docs/iteration-2-ask-the-factory.md#7-on-the-radar-next-iterations)).
 
 ## 10. Prior art that inspired us
 

@@ -1,4 +1,4 @@
-# Demo script (≈ 6 minutes) – Travel Ingestion Factory
+# Demo script (≈ 7 minutes) – Travel Ingestion Factory
 
 Before recording: workspace state = history backfill + Day 1 + Day 2 already run (see README §5).
 Open tabs: deck, VS Code (`config/sources.yml`), Databricks Jobs (tif-factory-run runs), the ops console
@@ -20,4 +20,6 @@ Recording: Windows `Win + Alt + R` (Game Bar), Clipchamp, OBS or a Teams meeting
 | 4:25 | Terminal: `python tif.py deliver --stage day2_late` then `python tif.py run --as-of 2026-12-19T09:00:00` (or a pre-recorded cut / job run) | "The late files arrive. The same idempotent run releases the held date, re-validates the 4 corrected bookings and promotes the approved columns." |
 | 5:00 | App → Pipeline health (recovery run) + Record tracer (a replayed booking) | "Trace one booking: quarantined from bookings_2026-12-18.csv, replayed by request REQ-…, inserted in Silver, counted in Gold. Gold equals Silver to the cent." |
 | 5:30 | Dashboard → Business impact; deck slide 7 (evaluation) | "On 33 days with 5 planted anomalies the explainable robust z-score scored precision and recall 1.0; IsolationForest is our cross-check." |
-| 5:50 | Deck closing slide | "We haven't built four ingestion pipelines. We've built one reusable factory that explains every record, detects abnormal batches and recovers through human-approved actions – without losing data." |
+| 5:45 | App → Ask the factory: click "How many pipeline runs failed?", open "How this was answered", then type "How much money is at risk per source?" | "Iteration two: the business asks in plain English. Genie answers from the factory's governed tables with my permissions, read-only, and shows the SQL it ran. Certified questions still answer if Genie is down." |
+| 6:15 | Genie space (or dashboard → Ask Genie); deck slide 11 | "Same space behind the dashboard. We benchmark it: paraphrased questions against certified SQL – latest run 8 of 8, every run kept." |
+| 6:35 | Deck closing slide | "We haven't built four ingestion pipelines. We've built one reusable factory that explains every record, detects abnormal batches and recovers through human-approved actions – without losing data. And now the business can simply ask it." |

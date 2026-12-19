@@ -23,6 +23,7 @@ for p in (HERE, ROOT / "src"):
         sys.path.insert(0, str(p))
 
 from factory import actions as act  # noqa: E402
+from factory.assistant import ask_genie, load_assistant  # noqa: E402
 from factory.config import load_config  # noqa: E402
 from factory.executor import WarehouseExecutor  # noqa: E402
 from factory.incidents import explain_incidents  # noqa: E402
@@ -196,8 +197,9 @@ st.markdown(f"""
   </div>
 </div>""", unsafe_allow_html=True)
 
-tab_health, tab_inc, tab_trace, tab_meta = st.tabs(["Pipeline health", "Incidents and approvals", "Record tracer",
-                                                    "Metadata registry"])
+tab_health, tab_ask, tab_inc, tab_trace, tab_meta = st.tabs(["Pipeline health", "Ask the factory",
+                                                             "Incidents and approvals", "Record tracer",
+                                                             "Metadata registry"])
 
 # ------------------------------------------------------------------------------------------ health
 with tab_health:
@@ -294,6 +296,101 @@ with tab_health:
         with st.expander("Structured run log (JSON events)"):
             table(df(f"SELECT ts, level, step_id, source_id, event, details FROM {T('ops', 'run_log')} "
                      f"WHERE run_id = '{run_id}' ORDER BY ts"))
+
+# --------------------------------------------------------------------------------------------- ask
+@st.cache_resource
+def get_assistant():
+    return load_assistant(ROOT)
+
+
+def numeric(frame: pd.DataFrame) -> pd.DataFrame:
+    for c in frame.columns:
+        converted = pd.to_numeric(frame[c], errors="coerce")
+        if converted.notna().sum() == frame[c].notna().sum():
+            frame[c] = converted
+    return frame
+
+
+def answer(question: str) -> dict:
+    """Genie first (governed text-to-SQL, user's permissions); certified predefined SQL when Genie is unavailable."""
+    acfg = get_assistant()
+    space_id = os.environ.get("GENIE_SPACE_ID") or acfg.space_id
+    note = None
+    if space_id:
+        try:
+            res = ask_genie(w, space_id, question, st.session_state.get("genie_conversation"))
+            st.session_state["genie_conversation"] = res["conversation_id"]
+            return {"q": question, **res}
+        except Exception as exc:  # noqa: BLE001 - fall back to certified answers
+            note = f"Genie was not available ({str(exc)[:160]}), so a certified answer was used."
+    cq = acfg.match(question)
+    if cq:
+        rows = ex.execute(cq.render(cfg.catalog))
+        return {"q": question, "mode": "certified", "note": note, "sql": cq.render(cfg.catalog),
+                "text": f"Certified answer to: *{cq.question}*", "columns": list(rows[0].keys()) if rows else [],
+                "rows": [list(r.values()) for r in rows]}
+    return {"q": question, "mode": "none", "note": note,
+            "text": "This question needs Genie, which is not available right now. The suggested questions above "
+                    "have certified answers that work without AI."}
+
+
+def render_turn(turn: dict) -> None:
+    with st.chat_message("user", avatar=":material/person:"):
+        st.markdown(esc(turn["q"]))
+    with st.chat_message("assistant", avatar=":material/query_stats:"):
+        badge = {"genie": pill("Databricks Genie", "info") + pill("your permissions, read-only", "neutral"),
+                 "certified": pill("Certified answer", "good") + pill("predefined SQL, no AI", "neutral"),
+                 "none": pill("No answer", "warn")}[turn["mode"]]
+        st.markdown(f"<div>{badge}</div>", unsafe_allow_html=True)
+        if turn.get("text"):
+            st.markdown(turn["text"])
+        if turn.get("rows"):
+            frame = numeric(pd.DataFrame(turn["rows"], columns=turn["columns"]))
+            table(frame)
+            nums = [c for c in frame.columns if pd.api.types.is_numeric_dtype(frame[c])]
+            if nums and 1 < len(frame) <= 12 and frame.columns[0] not in nums:
+                st.bar_chart(frame.set_index(frame.columns[0])[[nums[0]]], color=TEAL, height=220)
+        elif turn["mode"] != "none":
+            st.markdown('<div class="kv">No rows matched.</div>', unsafe_allow_html=True)
+        if turn.get("sql"):
+            with st.expander("How this was answered"):
+                if turn.get("description"):
+                    st.markdown(turn["description"])
+                st.code(turn["sql"], language="sql")
+        if turn.get("suggested"):
+            st.markdown('<div class="kv"><b>Follow-up ideas</b> &middot; ' +
+                        " &middot; ".join(esc(s) for s in turn["suggested"]) + "</div>", unsafe_allow_html=True)
+        foot = [turn.get("note")] + ([f"answered in {turn['latency_s']} s"] if turn.get("latency_s") else [])
+        if any(foot):
+            st.caption(" · ".join(f for f in foot if f))
+
+
+with tab_ask:
+    acfg_ = get_assistant()
+    space_ = os.environ.get("GENIE_SPACE_ID") or acfg_.space_id
+    section("Ask the factory",
+            "Ask in plain English about runs, failures, retries, incidents, data quality and business impact. "
+            "Answers come from Databricks Genie over the factory's governed tables, with your own permissions and "
+            "read-only. The suggested questions also have certified answers that work without AI.")
+    st.markdown("<div>" + (pill("Genie connected", "good") if space_ else pill("Genie not configured", "warn")) +
+                pill(f"{len(acfg_.certified)} certified questions", "info") + "</div>", unsafe_allow_html=True)
+    chips = st.columns(4)
+    for i, cq_ in enumerate(acfg_.certified):
+        if chips[i % 4].button(cq_.question, key=f"cq_{cq_.id}", width="stretch"):
+            st.session_state["ask_pending"] = cq_.question
+    history = st.session_state.setdefault("ask_history", [])
+    for turn_ in history:
+        render_turn(turn_)
+    typed = st.chat_input("Ask a question, for example: how many pipeline runs failed?", key="ask_input")
+    question_ = typed or st.session_state.pop("ask_pending", None)
+    if question_:
+        with st.spinner("Working out the answer from the factory's tables..."):
+            history.append(answer(question_))
+        st.rerun()
+    if history and st.button("Start a new conversation", key="ask_reset"):
+        st.session_state["ask_history"] = []
+        st.session_state.pop("genie_conversation", None)
+        st.rerun()
 
 # --------------------------------------------------------------------------------------- incidents
 with tab_inc:

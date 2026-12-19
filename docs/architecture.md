@@ -26,6 +26,9 @@ flowchart LR
   I & G & O --> D["AI/BI dashboard"]
   I --> APP["Streamlit Databricks App<br/>evidence → dry run → named approval → audit"]
   APP -->|allow-listed actions only| E
+  U["Business user"] -->|plain-English question| ASK["Ask the factory (iteration 2)<br/>app tab + dashboard Ask Genie"]
+  ASK -->|on-behalf-of user, read-only| GS["Genie space<br/>from config/assistant.yml"]
+  GS -->|generated SQL| O & G & Q
 ```
 
 ## 2. One run, step by step
@@ -84,3 +87,13 @@ sequenceDiagram
 * **AI explanation**: `ai_query('system.ai.claude-sonnet-5-5', prompt)` with a bounded evidence JSON; output is parsed,
   validated (action allow-list, error-class enum), grounding-checked (cited numbers must appear in the evidence) and
   stored with model, confidence and grounding ratio. The model never generates executable SQL.
+
+## 6. Ask the factory (iteration 2)
+
+Business users ask in plain English ("how many pipeline runs failed?", "what is the value at risk by source?") from
+the ops console or the dashboard. A **Databricks Genie space** generated from
+[`config/assistant.yml`](../config/assistant.yml) answers from 10 governed tables with the **signed-in user's
+permissions** (app user authorization scopes `sql` + `dashboards.genie`), read-only, and every answer shows its SQL.
+Eight certified questions carry trusted SQL: they guide Genie, answer deterministically when Genie is unavailable, and
+are the ground truth for the paraphrase benchmark (`python tif.py assistant-eval`, latest run 8 of 8). Full design,
+guardrails and evaluation: [iteration-2-ask-the-factory.md](iteration-2-ask-the-factory.md).

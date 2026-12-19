@@ -218,6 +218,107 @@ def cmd_evidence(cfg, ex, args) -> int:
     return 0
 
 
+def cmd_genie_sync(cfg, ex, args) -> int:
+    """Create or update the 'Ask the factory' Genie space from config/assistant.yml."""
+    import re
+
+    from .assistant import build_serialized_space, load_assistant
+
+    acfg = load_assistant(ROOT)
+    payload = build_serialized_space(acfg, cfg.catalog)
+    if acfg.space_id:
+        space = ex.w.genie.update_space(acfg.space_id, serialized_space=payload, title=acfg.title,
+                                        description=acfg.description, warehouse_id=cfg.warehouse_id)
+        action = "updated"
+    else:
+        me = ex.w.current_user.me().user_name
+        space = ex.w.genie.create_space(warehouse_id=cfg.warehouse_id, serialized_space=payload, title=acfg.title,
+                                        description=acfg.description, parent_path=f"/Workspace/Users/{me}")
+        path = ROOT / "config" / "assistant.yml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r'(space_id:\s*)"[^"]*"', rf'\g<1>"{space.space_id}"', text, count=1), encoding="utf-8")
+        action = "created"
+    print(f"Genie space {action}: {space.space_id} ({len(acfg.tables)} tables, {len(acfg.certified)} trusted questions)")
+    print(f"open: {ex.w.config.host}/genie/rooms/{space.space_id}")
+    return 0
+
+
+def cmd_assistant_eval(cfg, ex, args) -> int:
+    """Ask Genie paraphrased questions and check each answer against the certified SQL result."""
+    import time
+
+    from .assistant import ask_genie, check_answer, load_assistant
+
+    acfg = load_assistant(ROOT)
+    if not acfg.space_id:
+        print("no Genie space configured; run: python tif.py genie-sync")
+        return 1
+    results = []
+    for cq in acfg.certified:
+        question = cq.paraphrase or cq.question
+        expected = ex.execute(cq.render(cfg.catalog))
+        ans: dict[str, Any] = {"sql": None, "text": "", "latency_s": None}
+        ok, why = False, ""
+        for attempt in range(3):
+            try:
+                ans = ask_genie(ex.w, acfg.space_id, question)
+                ok, why = check_answer(cq, expected, ans["columns"], ans["rows"])
+                break
+            except Exception as exc:  # noqa: BLE001 - throttling (429) is retried, anything else is reported
+                why = f"Genie error: {str(exc)[:200]}"
+                if "429" not in str(exc) and "RESOURCE_EXHAUSTED" not in str(exc):
+                    break
+                time.sleep(20 * (attempt + 1))
+        results.append({"cq": cq, "question": question, "ok": ok, "why": why, "ans": ans, "expected": expected})
+        print(f"{'PASS' if ok else 'MISS'}  {cq.id:24s} {why} ({ans.get('latency_s')}s)")
+    passed = sum(r["ok"] for r in results)
+    now = utcnow()
+    history_path = ROOT / "docs" / "evidence" / "assistant_evaluation_runs.jsonl"
+    run = {"run_at": f"{now:%Y-%m-%d %H:%M} UTC", "space_id": acfg.space_id, "passed": passed, "total": len(results),
+           "results": [{"id": r["cq"].id, "question": r["question"], "ok": r["ok"], "check": r["why"],
+                        "latency_s": r["ans"].get("latency_s"), "genie_sql": r["ans"].get("sql"),
+                        "genie_columns": r["ans"].get("columns"), "genie_rows": (r["ans"].get("rows") or [])[:25],
+                        "certified_rows": [{k: (None if v is None else str(v)) for k, v in row.items()}
+                                           for row in r["expected"][:25]]} for r in results]}
+    with history_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(run) + "\n")
+    history = [json.loads(x) for x in history_path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    lines = [f"# Ask the factory: Genie answer accuracy ({now:%Y-%m-%d %H:%M} UTC)", "",
+             f"Genie space `{acfg.space_id}`. Each question below is a **paraphrase** of a certified question (the "
+             "exact wording is not used), asked in a fresh conversation. Genie's result table is checked against the "
+             "result of the certified SQL in `config/assistant.yml`: PASS means every certified value in the checked "
+             "columns appears in Genie's result.", "",
+             f"**Result: {passed} of {len(results)} answers match the certified result.**", "",
+             "| # | Question asked | Certified question | Result | Check | Latency (s) |",
+             "|---|---|---|---|---|---|"]
+    for i, r in enumerate(results, start=1):
+        lines.append(f"| {i} | {r['question']} | {r['cq'].question} | {'PASS' if r['ok'] else 'MISS'} | "
+                     f"{r['why']} | {r['ans'].get('latency_s')} |")
+    lines += ["", "## How the check works", "",
+              "- Values are compared after normalisation: numbers rounded to 2 decimals, text lower-cased.",
+              "- Only the `check_columns` of the first `check_rows` certified rows are required; null certified values "
+              "carry no information and are not required.",
+              "- When the certified result is empty, Genie passes with no rows, or with an aggregate whose numeric "
+              "cells are all zero (for example `count = 0`).",
+              "- Genie is non-deterministic, so every run is kept in `assistant_evaluation_runs.jsonl` with the raw "
+              "Genie and certified rows; the table below lists all runs, including those scored by an earlier, "
+              "stricter checker.", "",
+              "## Run history", "", "| Run (UTC) | Passed | Not passed (reason) |", "|---|---|---|"]
+    for h in history:
+        misses = "; ".join(f"{x['id']} ({x['check']})" for x in h["results"] if not x["ok"]) or "-"
+        lines.append(f"| {h['run_at']} | {h['passed']} of {h['total']} | {misses} |")
+    lines += ["", "## Genie answers and generated SQL", ""]
+    for i, r in enumerate(results, start=1):
+        text = (r["ans"].get("text") or "").replace("\n", " ").strip()
+        lines += [f"### {i}. {r['question']}", "", f"- Result: **{'PASS' if r['ok'] else 'MISS'}** ({r['why']})",
+                  f"- Genie answer: {text[:600] or '(no text)'}", "", "```sql",
+                  (r["ans"].get("sql") or "-- no SQL returned").strip(), "```", ""]
+    out = ROOT / "docs" / "evidence" / "assistant_evaluation.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"\n{passed}/{len(results)} PASS - written: {out}")
+    return 0
+
+
 def cmd_reset(cfg, ex, args) -> int:
     if not args.yes:
         print("refusing to reset without --yes")
@@ -263,6 +364,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--booking-id", required=True)
     sub.add_parser("status")
     sub.add_parser("evidence")
+    sub.add_parser("genie-sync")
+    sub.add_parser("assistant-eval")
     p = sub.add_parser("reset")
     p.add_argument("--yes", action="store_true")
     args = ap.parse_args(argv)
@@ -270,7 +373,8 @@ def main(argv: list[str] | None = None) -> int:
     ex = make_executor(args, cfg)
     handlers: dict[str, Any] = {"setup": cmd_setup, "deliver": cmd_deliver, "run": cmd_run, "evaluate": cmd_evaluate,
                                 "explain": cmd_explain, "trace": cmd_trace, "status": cmd_status, "reset": cmd_reset,
-                                "evidence": cmd_evidence}
+                                "evidence": cmd_evidence, "genie-sync": cmd_genie_sync,
+                                "assistant-eval": cmd_assistant_eval}
     return handlers[args.cmd](cfg, ex, args)
 
 

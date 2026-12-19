@@ -1,0 +1,59 @@
+# Travel Ingestion Factory (DE-017)
+
+> A metadata-driven ingestion factory on Databricks for a travel company. Four feeds (bookings CSV, partner booking
+> events NDJSON, payments Parquet, property reference CSV) are loaded by one generic engine into Bronze/Silver/Gold,
+> with one outcome per record, row conservation, safe retries, a dependency gate, explainable anomaly and risk scoring,
+> grounded AI incident explanations, human-approved corrective actions, a Databricks App, an AI/BI dashboard and,
+> in iteration 2, a Databricks Genie space so business users can ask questions in plain English. All data is synthetic.
+
+Built for the Diggibyte AI Day hackathon (problem DE-017). Effort mix in the brief: data engineering 55%, data
+science 15%, analytics & BI 15%, development 15%. The brief evaluates correctness, robustness, clarity of the
+engineering component, cross-domain integration, responsible AI use and business benefit; EVALUATION.md maps each one
+to code, evidence and known limitations.
+
+## Start here
+
+- [README](README.md): overview, results, setup, demo walkthrough, mapping to the brief, assumptions, limitations
+- [Reviewer guide](EVALUATION.md): each evaluation criterion mapped to file:line, evidence and a reproduction command
+- [Architecture](docs/architecture.md): context diagram, run sequence, layer responsibilities, error taxonomy
+- [Iteration 2 design](docs/iteration-2-ask-the-factory.md): Ask the factory (Genie) requirements, design, guardrails, evaluation, roadmap
+- [Demo video and deck](https://github.com/Basheer-Ahmed-K/travel-ingestion-factory/releases/tag/v1.1): narrated MP4 (6 min 22 s), PPTX, PDF
+
+## Code
+
+- [src/factory/engine.py](src/factory/engine.py): run orchestration, steps, retries, Gold publishing with dependency gate, structured logging
+- [src/factory/sqlgen.py](src/factory/sqlgen.py): all SQL generated from metadata (COPY INTO, staging with outcomes, sequence-guarded MERGE, row conservation)
+- [src/factory/config.py](src/factory/config.py): metadata loading and validation
+- [src/factory/errors.py](src/factory/errors.py): error taxonomy and retry policy (TRANSIENT only)
+- [src/factory/anomaly.py](src/factory/anomaly.py): per-file features, robust z-score, IsolationForest cross-check, evaluation
+- [src/factory/incidents.py](src/factory/incidents.py): incident rules, risk score, evidence JSON, ai_query explanation, validation, grounding ratio
+- [src/factory/actions.py](src/factory/actions.py): allow-listed actions, dry run, approval, execution, append-only audit
+- [src/factory/trace.py](src/factory/trace.py): record tracer from landing file to Gold
+- [src/factory/assistant.py](src/factory/assistant.py): iteration 2 Genie space builder, Genie client, certified-question router, answer checker
+- [src/factory/cli.py](src/factory/cli.py): `tif.py` commands (setup, deliver, run, evaluate, explain, trace, status, evidence, genie-sync, assistant-eval, reset)
+- [app/app.py](app/app.py): Streamlit Databricks App (pipeline health, Ask the factory, incidents and approvals, record tracer, metadata registry)
+- [jobs/run_factory.py](jobs/run_factory.py) and [databricks.yml](databricks.yml): serverless Databricks Job bundle
+- [data_gen/generate_feeds.py](data_gen/generate_feeds.py): deterministic synthetic feed generator with planted faults and labels
+- [sql/gold](sql/gold): Gold model SQL
+- [dashboards/tif_ops.lvdash.json](dashboards/tif_ops.lvdash.json): AI/BI dashboard definition (Genie space linked)
+
+## Metadata
+
+- [config/sources.yml](config/sources.yml): sources, contracts, keys, sequence columns, rules with tolerances, SLAs, criticality, owners, Gold models
+- [config/actions.yml](config/actions.yml): allow-listed actions per incident category and allowed corrections
+- [config/assistant.yml](config/assistant.yml): Genie space tables, business definitions, 8 certified questions with trusted SQL
+
+## Evidence
+
+- [docs/evidence/run_evidence.md](docs/evidence/run_evidence.md): runs, record accounting per file, incidents, actions, Gold state (generated from the ops tables)
+- [docs/evidence/model_evaluation.md](docs/evidence/model_evaluation.md): anomaly model precision/recall against planted labels
+- [docs/evidence/assistant_evaluation.md](docs/evidence/assistant_evaluation.md): Genie answer accuracy against certified SQL, with run history
+- [docs/evidence/assistant_evaluation_runs.jsonl](docs/evidence/assistant_evaluation_runs.jsonl): raw benchmark runs
+- [docs/evidence/unit_tests.txt](docs/evidence/unit_tests.txt): unit test output (31 passed)
+- [tests](tests): unit tests (config, SQL generation, errors, anomaly, incidents, assistant)
+
+## Optional
+
+- [docs/demo-script.md](docs/demo-script.md): live demo script with timings
+- [deck/build_deck.py](deck/build_deck.py): builds the deck from live run numbers (cached in deck/numbers.json)
+- [scripts/deploy_app.ps1](scripts/deploy_app.ps1): app deployment

@@ -1,0 +1,149 @@
+# "Ask the factory" (iteration 2): governed natural-language Q&A over the factory's own tables.
+# This one definition drives three things, so they can never drift apart:
+#   1. the Databricks Genie space (tables, business definitions, trusted SQL)  -> python tif.py genie-sync
+#   2. the ops console's certified fallback answers (predefined SQL, no AI)      -> app "Ask the factory" tab
+#   3. the accuracy benchmark: Genie's answer vs the certified SQL result        -> python tif.py assistant-eval
+# Table names are relative to factory.catalog; SQL uses the {catalog} placeholder.
+
+genie:
+  title: Travel Ingestion Factory - Ask the factory
+  description: >-
+    Ask in plain English about pipeline runs, failures, retries, incidents, data quality, quarantined records and
+    business impact of the Travel Ingestion Factory. Read-only, answers come from governed Unity Catalog tables.
+  space_id: "01f1fb8988d9185c9c4fd554c27438ab"  # set by `python tif.py genie-sync`
+
+tables:
+  - gold.destination_daily_revenue
+  - gold.payment_reconciliation
+  - ops.action_audit
+  - ops.batch_metrics
+  - ops.dq_results
+  - ops.gold_publish_state
+  - ops.incidents
+  - ops.pipeline_runs
+  - ops.step_runs
+  - silver.quarantine
+
+instructions: |
+  You answer questions from business and operations users about the Travel Ingestion Factory, a metadata-driven
+  pipeline that ingests four travel feeds (sources): bookings, booking_updates, payments and property_ref.
+  Pipeline runs: ops.pipeline_runs has one row per run. status is SUCCEEDED, SUCCEEDED_WITH_INCIDENTS (completed, but
+  data problems were raised as incidents), PARTIAL (a step failed), FAILED (the run crashed) or RUNNING.
+  A run FAILED when status IN ('FAILED', 'PARTIAL'). A run "had problems" when status <> 'SUCCEEDED'.
+  run_mode is 'backfill' (historical load) or 'daily'. as_of is the business clock of the run; use started_at for timing.
+  The latest run is the row with the greatest started_at.
+  Steps and retries: ops.step_runs has one row per step attempt. status RETRYING means the attempt failed with a
+  TRANSIENT error and was retried; SUCCEEDED_AFTER_RETRY means it recovered; FAILED means retries were exhausted.
+  error_class is TRANSIENT, SOURCE_DATA, SCHEMA_DRIFT, DEPENDENCY or UNKNOWN.
+  Record accounting: ops.batch_metrics has one row per delivered file per run. Every record ends in exactly one
+  outcome: inserted, updated, unchanged, superseded (late or out of order), duplicate_in_batch, duplicate_replay
+  (file resent) or quarantined; rows_total is their sum and conservation_ok says it equals the Bronze row count.
+  Exclude source_file LIKE 'replay://%' when counting delivered files (those are approved replays).
+  Value at risk = quarantined_amount + duplicate_amount from ops.batch_metrics, in USD.
+  Incidents: ops.incidents, one row per incident. priority P1 is the most urgent, then P2, then P3. risk_score is 0-100.
+  Open incidents have status = 'OPEN'. impact_amount is in USD. category describes the problem type.
+  Quarantine: silver.quarantine holds records that failed a quarantine rule; dq_errors lists the rule ids; status is
+  OPEN (still held) or REPLAYED (corrected and re-delivered after a human approval).
+  Data quality checks: ops.dq_results, one row per check per file; status PASS, WITHIN_TOLERANCE, WARN or FAIL.
+  Business outputs: gold.destination_daily_revenue (bookings and booking value in USD per destination and day) and
+  gold.payment_reconciliation (one row per booking; recon_status MATCHED, UNDERPAID, OVERPAID, NO_PAYMENT, CANCELLED).
+  ops.gold_publish_state: status BLOCKED means a Gold date is held back by the dependency gate.
+  ops.action_audit: append-only approval trail; event_type REQUESTED, DRY_RUN, APPROVED, EXECUTED, REJECTED, FAILED.
+  Answer style: short, plain business language, give the number first, state amounts in USD, and say clearly when the
+  answer is zero or no rows match. Never guess values that are not in the tables.
+
+certified_questions:
+  - id: runs_failed
+    question: How many pipeline runs failed?
+    keywords: [fail, failed, failing, failure, failures, pipeline, pipelines, run, runs, broke, broken]
+    check_columns: [runs_failed]
+    paraphrase: Did any pipeline runs fail, and how many?
+    sql: |
+      SELECT count(*) AS runs_total,
+             count_if(status IN ('FAILED', 'PARTIAL')) AS runs_failed,
+             count_if(status = 'SUCCEEDED_WITH_INCIDENTS') AS runs_with_incidents,
+             count_if(status = 'SUCCEEDED') AS runs_clean
+      FROM {catalog}.ops.pipeline_runs
+
+  - id: retries
+    question: Which steps were retried, and why?
+    keywords: [retry, retried, retries, retrying, transient, recovered, step, steps]
+    check_columns: [step_id, source_id, error_class]
+    paraphrase: Were any steps retried? Show the step, the source and the error class.
+    sql: |
+      SELECT run_id, step_id, source_id, attempt, status, error_class, error_message
+      FROM {catalog}.ops.step_runs
+      WHERE status IN ('RETRYING', 'SUCCEEDED_AFTER_RETRY', 'FAILED')
+      ORDER BY started_at
+
+  - id: open_incidents
+    question: How many open incidents are there by priority?
+    keywords: [incident, incidents, open, priority, priorities, p1, p2, p3, issues]
+    check_columns: [priority, open_incidents]
+    paraphrase: Count the incidents that are still open, split by priority.
+    sql: |
+      SELECT priority, count(*) AS open_incidents, round(sum(impact_amount), 2) AS impact_usd
+      FROM {catalog}.ops.incidents
+      WHERE status = 'OPEN'
+      GROUP BY priority
+      ORDER BY priority
+
+  - id: quarantine_by_source
+    question: Which source has the most quarantined records?
+    keywords: [quarantine, quarantined, rejected, held, bad, invalid, source, sources, feed, records]
+    check_columns: [source_id, quarantined_records]
+    check_rows: 1
+    paraphrase: Which feed has the highest number of quarantined rows?
+    sql: |
+      SELECT source_id, count(*) AS quarantined_records, count_if(status = 'OPEN') AS still_open
+      FROM {catalog}.silver.quarantine
+      GROUP BY source_id
+      ORDER BY quarantined_records DESC
+
+  - id: value_at_risk
+    question: What is the value at risk by source?
+    keywords: [value, risk, exposure, dollars, usd, money, amount]
+    check_columns: [source_id, value_at_risk_usd]
+    paraphrase: How much money is at risk per source, counting quarantined and duplicate amounts?
+    sql: |
+      SELECT source_id,
+             round(sum(coalesce(quarantined_amount, 0) + coalesce(duplicate_amount, 0)), 2) AS value_at_risk_usd
+      FROM {catalog}.ops.batch_metrics
+      WHERE source_file NOT LIKE 'replay://%'
+      GROUP BY source_id
+      ORDER BY value_at_risk_usd DESC
+
+  - id: top_destinations
+    question: Which five destinations bring the most booking value?
+    keywords: [destination, destinations, city, cities, revenue, booking, bookings, top, best]
+    check_columns: [destination]
+    paraphrase: Top 5 destinations by gross booking value
+    sql: |
+      SELECT destination, country, sum(bookings) AS bookings,
+             round(sum(gross_booking_value), 2) AS gross_booking_value_usd
+      FROM {catalog}.gold.destination_daily_revenue
+      GROUP BY destination, country
+      ORDER BY gross_booking_value_usd DESC
+      LIMIT 5
+
+  - id: payment_reconciliation
+    question: How many bookings are in each payment reconciliation status?
+    keywords: [payment, payments, paid, underpaid, unpaid, overpaid, reconciliation, reconciled]
+    check_columns: [recon_status, bookings]
+    paraphrase: Break down bookings by payment reconciliation status.
+    sql: |
+      SELECT recon_status, count(*) AS bookings, round(sum(booking_value), 2) AS booking_value_usd
+      FROM {catalog}.gold.payment_reconciliation
+      GROUP BY recon_status
+      ORDER BY bookings DESC
+
+  - id: held_dates
+    question: Are any Gold dates held back from publishing?
+    keywords: [gold, held, hold, blocked, publish, published, publishing, dependency, dates]
+    check_columns: [business_date]
+    paraphrase: Is publishing blocked for any business date right now?
+    sql: |
+      SELECT model_id, business_date, status, reason
+      FROM {catalog}.ops.gold_publish_state
+      WHERE status = 'BLOCKED'
+      ORDER BY business_date

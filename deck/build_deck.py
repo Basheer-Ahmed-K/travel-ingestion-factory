@@ -16,6 +16,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / "deck" / "numbers.json"
 sys.path.insert(0, str(ROOT / "src"))
 
 NAVY, ORANGE, TEAL = RGBColor(0x0B, 0x1F, 0x33), RGBColor(0x0F, 0x76, 0x6E), RGBColor(0x2B, 0x6C, 0xB0)
@@ -57,9 +58,26 @@ def load_numbers(profile: str | None) -> dict:
         if rec:
             n["recon"] = json.loads(rec[0]["details"])
         n["ai_calls"] = int(ex.execute(f"SELECT count(*) AS n FROM {t('ops', 'ai_calls')}")[0]["n"])
+        CACHE.write_text(json.dumps(n, indent=2, default=str) + "\n", encoding="utf-8")
     except Exception as exc:  # noqa: BLE001 - the deck still builds with the last known figures
-        print(f"warning: using fallback numbers ({str(exc)[:120]})")
+        if CACHE.exists():
+            n = json.loads(CACHE.read_text(encoding="utf-8"))
+            print(f"warning: workspace not reachable, using {CACHE.name} ({str(exc)[:120]})")
+        else:
+            print(f"warning: using fallback numbers ({str(exc)[:120]})")
     return n
+
+
+def load_assistant_benchmark() -> dict:
+    """Latest Genie benchmark run plus the run history (docs/evidence/assistant_evaluation_runs.jsonl)."""
+    path = ROOT / "docs" / "evidence" / "assistant_evaluation_runs.jsonl"
+    runs = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.exists() else []
+    if not runs:
+        return {}
+    last = runs[-1]
+    lat = sorted(r["latency_s"] for r in last["results"] if r.get("latency_s"))
+    return {"passed": last["passed"], "total": last["total"], "runs": runs,
+            "median_latency": lat[len(lat) // 2] if lat else None}
 
 
 # ------------------------------------------------------------------------------------------ helpers
@@ -389,7 +407,39 @@ def build(n: dict, out: Path) -> None:
         card(s, 6.9, 1.6, 6.0, 4.9, "AI/BI dashboard (4 pages)",
              "• Pipeline health · Data quality · Anomalies & incidents · Business impact", accent=TEAL, body_size=14)
 
-    # 11 value + responsible AI
+    # 11 iteration 2: ask the factory (Genie)
+    bench = load_assistant_benchmark()
+    s = new_slide(prs, "Iteration 2: Ask the factory", "Business users ask in plain English - Genie answers from governed tables",
+                  "A Genie space over the factory's own tables, embedded in the ops console and linked to the dashboard. "
+                  "Show the question, the answer, and the SQL behind it; then the accuracy benchmark.")
+    ask_img = assets / "app_ask.png"
+    if ask_img.exists():
+        frame = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(1.6), Inches(7.4), Inches(4.75))
+        frame.adjustments[0] = 0.03
+        frame.fill.solid()
+        frame.fill.fore_color.rgb = LIGHT
+        frame.line.color.rgb = RGBColor(0xE3, 0xE8, 0xEE)
+        pic = s.shapes.add_picture(str(ask_img), Inches(0.62), Inches(1.72), width=Inches(7.16))
+        if pic.height > Inches(4.5):
+            ratio = Inches(4.5) / pic.height
+            pic.height, pic.width = Inches(4.5), int(pic.width * ratio)
+        frame.height = pic.height + Inches(0.24)
+        text(s, 0.5, (frame.top + frame.height) / 914400 + 0.1, 7.4, 0.4,
+             "Ops console · Ask the factory · certified questions, the answer and the SQL Genie ran",
+             size=12, color=GREY)
+    score = (f"{bench['passed']} of {bench['total']} paraphrased questions matched the certified SQL result "
+             f"(median {bench['median_latency']} s)" if bench else "benchmark: python tif.py assistant-eval")
+    history = " · ".join(f"{r['passed']}/{r['total']}" for r in bench.get("runs", [])) if bench else ""
+    card_h = frame.height / 914400 if ask_img.exists() else 4.9
+    card(s, 8.15, 1.6, 4.75, card_h, "Governed, measurable, safe",
+         "• Genie space over 10 factory tables; metadata in config/assistant.yml\n"
+         "• 8 certified questions with trusted SQL; answers show their SQL\n"
+         "• Runs as the signed-in user (on-behalf-of), read-only\n"
+         "• Certified answers still work when Genie is unavailable\n"
+         "• Same space behind the dashboard's Ask Genie button\n"
+         f"• Benchmark: {score}; all runs kept: {history}", accent=TEAL, body_size=13)
+
+    # 12 value + responsible AI
     big = [i for i in n["incidents"] if i["category"] in ("DUPLICATE_BATCH", "DEPENDENCY", "DATA_QUALITY")]
     s = new_slide(prs, "Business value and responsible AI", None,
                   "Tie each capability to money protected and hours saved; then the guardrails.")
@@ -408,7 +458,7 @@ def build(n: dict, out: Path) -> None:
          "• Dry run + named approval + append-only audit\n• Synthetic data only (Wanderbricks-derived); "
          "no PII\n• Every call logged with model, latency and size", accent=ORANGE, body_size=15)
 
-    # 12 close
+    # 13 close
     s = new_slide(prs, "Limitations, next steps - and the one-liner", None,
                   "Close with the one-liner and invite questions.")
     bullets(s, 0.5, 1.4, 6.2, 4.4, [

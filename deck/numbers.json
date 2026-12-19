@@ -1,0 +1,147 @@
+{
+  "history_records": 36773,
+  "history_files": 132,
+  "eval": {
+    "robust_z": {
+      "method": "robust_z",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 5,
+      "fp": 0,
+      "fn": 0
+    },
+    "isolation_forest": {
+      "method": "isolation_forest",
+      "precision": 0.625,
+      "recall": 1.0,
+      "f1": 0.769,
+      "tp": 5,
+      "fp": 3,
+      "fn": 0
+    }
+  },
+  "incidents": [
+    {
+      "priority": "P1",
+      "risk_score": 100.0,
+      "category": "DUPLICATE_BATCH",
+      "title": "Duplicate batch: bookings_2026-12-17_resend.csv re-delivers 382 of 382 records already loaded",
+      "ai_next_action": "NOTIFY_SOURCE_OWNER",
+      "ai_grounded_ratio": 1.0
+    },
+    {
+      "priority": "P1",
+      "risk_score": 100.0,
+      "category": "FRESHNESS",
+      "title": "payments feed is late: latest business date 2026-12-17, 30.0h old vs SLA 26h",
+      "ai_next_action": "NOTIFY_SOURCE_OWNER",
+      "ai_grounded_ratio": 1.0
+    },
+    {
+      "priority": "P2",
+      "risk_score": 65.0,
+      "category": "SCHEMA_DRIFT",
+      "title": "Schema drift: booking_updates_2026-12-18.json carries new column(s) cancellation_reason,channel in 939 records",
+      "ai_next_action": "APPROVE_SCHEMA_CHANGE",
+      "ai_grounded_ratio": 1.0
+    },
+    {
+      "priority": "P2",
+      "risk_score": 57.0,
+      "category": "DEPENDENCY",
+      "title": "Gold destination_daily_revenue held for 2026-12-18: reference extract 'property_ref' for 2026-12-18 has not landed",
+      "ai_next_action": "NOTIFY_SOURCE_OWNER",
+      "ai_grounded_ratio": 1.0
+    },
+    {
+      "priority": "P2",
+      "risk_score": 41.3,
+      "category": "DATA_QUALITY",
+      "title": "24 bookings records quarantined from bookings_2026-12-18.csv (6.1% of the file)",
+      "ai_next_action": "NOTIFY_SOURCE_OWNER",
+      "ai_grounded_ratio": 1.0
+    }
+  ],
+  "day2_files": [
+    {
+      "source_id": "booking_updates",
+      "file": "booking_updates_2026-12-18.json",
+      "rows_total": 939,
+      "inserted": 508,
+      "updated": 224,
+      "superseded": 207,
+      "duplicate_replay": 0,
+      "quarantined": 0,
+      "late_rows": 17,
+      "conservation_ok": true
+    },
+    {
+      "source_id": "bookings",
+      "file": "bookings_2026-12-17_resend.csv",
+      "rows_total": 382,
+      "inserted": 0,
+      "updated": 0,
+      "superseded": 0,
+      "duplicate_replay": 382,
+      "quarantined": 0,
+      "late_rows": 0,
+      "conservation_ok": true
+    },
+    {
+      "source_id": "bookings",
+      "file": "bookings_2026-12-18.csv",
+      "rows_total": 394,
+      "inserted": 370,
+      "updated": 0,
+      "superseded": 0,
+      "duplicate_replay": 0,
+      "quarantined": 24,
+      "late_rows": 0,
+      "conservation_ok": true
+    }
+  ],
+  "recon": {
+    "gold_bookings": 11273.0,
+    "silver_bookings": 11273.0,
+    "gold_value": 6204277.49,
+    "silver_value": 6204277.49,
+    "dates": [
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18"
+    ]
+  },
+  "ai_calls": 7
+}
