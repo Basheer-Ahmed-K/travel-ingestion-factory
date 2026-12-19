@@ -21,6 +21,7 @@ if ($SkipDeploy) { return }
 
 $user = (& databricks current-user me -p $Profile -o json | ConvertFrom-Json).userName
 $wsPath = "/Workspace/Users/$user/apps/$AppName"
-& databricks sync $app $wsPath -p $Profile --full
+# import-dir (not sync): sync honours .gitignore, which excludes the vendored folders
+& databricks workspace import-dir $app $wsPath --overwrite -p $Profile
 & databricks apps deploy $AppName --source-code-path $wsPath -p $Profile
 & databricks apps get $AppName -p $Profile -o json | ConvertFrom-Json | Select-Object name, url, @{n = "state"; e = { $_.app_status.state } }

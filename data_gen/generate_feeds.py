@@ -150,8 +150,10 @@ def stage_of(d: date) -> str:
 
 def generate(frames: dict[str, pd.DataFrame], seed: int) -> dict:
     rng = random.Random(seed)
-    if OUT.exists():
-        shutil.rmtree(OUT)
+    if OUT.exists():  # delete files only: folders may be held open by OneDrive/IDE sync on Windows
+        for f in sorted(OUT.rglob("*"), reverse=True):
+            if f.is_file():
+                f.unlink()
     bk, up, pm, props = frames["bookings"], frames["booking_updates"], frames["payments"], frames["properties"]
     bk["bdate"] = bk["created_at"].dt.date
     up["bdate"] = up["updated_at"].dt.date
@@ -274,6 +276,18 @@ def generate(frames: dict[str, pd.DataFrame], seed: int) -> dict:
     # duplicate batch: the CRM re-sends yesterday's extract under a new name on the bad day
     shutil.copy(OUT / "day1" / "bookings" / f"bookings_{DAY1.isoformat()}.csv",
                 OUT / "day2" / "bookings" / f"bookings_{DAY1.isoformat()}_resend.csv")
+    # late v2 micro-batch from the partner feed (lands with the recovery stage, after the schema change is approved)
+    rng2 = random.Random(seed + 1)
+    next_id = int(up.booking_update_id.max()) + 1000
+    late_part = []
+    for i, bid in enumerate(rng2.sample(sorted(bk[bk.bdate == DAY2].booking_id.tolist()), k=20)):
+        ev = update_events(bk[bk.booking_id == bid].assign(booking_update_id=next_id + i))[0]
+        status = rng2.choice(["confirmed", "confirmed", "cancelled"])
+        ev.update(status=status, updated_at=(pd.Timestamp(f"{DAY2}T23:00:00") + pd.Timedelta(minutes=2 * i)).strftime(TS),
+                  channel=rng2.choice(["direct", "expedia", "booking_com", "partner_api"]),
+                  cancellation_reason=rng2.choice(["guest_request", "payment_failed"]) if status == "cancelled" else None)
+        late_part.append(ev)
+    write_ndjson(OUT / "day2_late" / "booking_updates" / f"booking_updates_{DAY2.isoformat()}_part2.json", late_part)
     labels["day2_faults"] += [
         {"source_id": "bookings", "file": f"bookings_{DAY1.isoformat()}_resend.csv", "fault": "duplicate_batch"},
         {"source_id": "property_ref", "file": f"property_ref_{DAY2.isoformat()}.csv", "fault": "missing_dependency",
@@ -281,6 +295,8 @@ def generate(frames: dict[str, pd.DataFrame], seed: int) -> dict:
         {"source_id": "payments", "file": f"payments_{DAY2.isoformat()}.parquet", "fault": "delayed_file",
          "note": "withheld until stage day2_late"},
         {"source_id": "booking_updates", "fault": "transient_503", "note": "runtime flag --inject-transient"},
+        {"source_id": "booking_updates", "file": f"booking_updates_{DAY2.isoformat()}_part2.json",
+         "fault": "late_v2_micro_batch", "note": "stage day2_late; carries channel/cancellation_reason"},
     ]
     (OUT / "labels.json").write_text(json.dumps(labels, indent=2), encoding="utf-8")
     return labels

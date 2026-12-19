@@ -1,0 +1,181 @@
+# Travel Ingestion Factory – DE-017 Metadata-Driven Ingestion Factory (Travel)
+
+> **We haven't built four ingestion pipelines. We've built one reusable, metadata-driven travel ingestion factory
+> that can explain every record, detect abnormal batches, and recover through human-approved actions without
+> losing data.**
+
+Diggibyte AI Day hackathon · Databricks (Unity Catalog, serverless SQL warehouse, serverless Jobs, Databricks Apps,
+AI/BI dashboards, `ai_query` with Claude Sonnet 5.5) · all data is synthetic (derived from Databricks' approved
+`samples.wanderbricks` dataset).
+
+| | |
+|---|---|
+| Engine | `src/factory` – metadata → SQL, executed on a SQL warehouse (CLI/app) or `spark.sql` (Databricks Job) |
+| Metadata | [`config/sources.yml`](config/sources.yml) (sources, contracts, rules, tolerances, SLAs, criticality, owners) · [`config/actions.yml`](config/actions.yml) (allow-listed actions, corrections) |
+| Gold logic | [`sql/gold/*.sql`](sql/gold) |
+| Orchestration | [`databricks.yml`](databricks.yml) – serverless job `tif-factory-run` (`max_concurrent_runs: 1`) |
+| Ops console | [`app/app.py`](app/app.py) – Streamlit Databricks App |
+| Dashboard | [`dashboards/tif_ops.lvdash.json`](dashboards/tif_ops.lvdash.json) – AI/BI dashboard |
+| Data generator | [`data_gen/generate_feeds.py`](data_gen/generate_feeds.py) → [`data/generated`](data/generated) (committed sample data + `labels.json`) |
+| Architecture | [`docs/architecture.md`](docs/architecture.md) |
+| Evidence | [`docs/evidence`](docs/evidence) – unit tests, model evaluation, run evidence |
+
+## 1. The problem, in one paragraph
+
+A travel company receives bookings from its CRM/ERP, booking-status events from partner channels, payment
+settlements from a gateway and reference data from MDM. Today each feed is a one-off pipeline, failures are found
+manually, and nobody can say whether a problem is a transient glitch, bad source data or a missing dependency – or
+whether the published numbers can be trusted. DE-017 asks for a **reusable, metadata-configured ingestion path** with
+clear Bronze/Silver/Gold responsibilities, explicit quality rules, safe retries, no silent data loss, an
+anomaly/risk score, an AI explanation grounded in evidence, a BI view and an app to approve corrective actions.
+
+## 2. What we built
+
+* **One generic engine, four feeds, three formats** – `bookings` (CSV, CRM/ERP), `booking_updates` (NDJSON partner
+  event feed), `payments` (Parquet, gateway), `property_ref` (CSV, MDM reference). Onboarding a feed = a YAML block.
+* **Bronze** – `COPY INTO` (idempotent per file) with `mergeSchema`; raw values kept as strings plus lineage columns
+  `_source_file`, `_file_modified_at`, `_business_date`, `_batch_id`, `_ingest_ts`. Schema drift is retained, not lost.
+* **Silver** – typed with `try_cast`; metadata rules + contract-derived checks (key/sequence not null, type
+  conformance); every Bronze row gets **exactly one disposition**: `INSERTED`, `UPDATED`, `UNCHANGED`, `SUPERSEDED`
+  (late / out-of-order), `DUPLICATE_IN_BATCH`, `DUPLICATE_REPLAY` (file resend) or `QUARANTINED`. `MERGE` is guarded by
+  the sequence column, so an older event never overwrites newer state and re-runs are no-ops.
+* **Row conservation (no silent data loss)** – per file: `bronze_rows = Σ dispositions`, recorded in
+  `ops.batch_metrics` and `ops.dq_results`; the full per-record trail is in `ops.record_ledger`.
+* **Checks** – schema (contract drift / missing columns / type conformance), completeness, validity, uniqueness (in-file
+  and replay), freshness (SLA per source), reconciliation (row conservation, Gold vs Silver count and value), each with
+  a metadata tolerance.
+* **Gold** – `destination_daily_revenue` (rebuilt with `REPLACE WHERE` only for touched dates; late data restates its
+  own dates) and `payment_reconciliation`. A **dependency gate** holds dates whose reference extract has not landed,
+  keeps the last good version and releases them automatically when it arrives.
+* **Error taxonomy + retries** – `TRANSIENT` (retried with backoff, safe because all writes are idempotent),
+  `SOURCE_DATA`, `SCHEMA_DRIFT`, `DEPENDENCY`, `UNKNOWN`; every attempt is logged in `ops.step_runs`; structured JSON
+  events in `ops.run_log`; run status in `ops.pipeline_runs`.
+* **Data science** – per-file features (volume, quarantine / duplicate / late / drift rates, average amount) scored with
+  an explainable **robust z-score** (median/MAD) and an **IsolationForest** cross-check, evaluated against 5 planted,
+  labelled anomalies. A transparent **risk score** (anomaly × business impact × criticality) sets P1/P2/P3.
+* **AI** – `ai_query('system.ai.claude-sonnet-5-5', …)` explains each incident from a bounded evidence JSON and
+  recommends one allow-listed action. Output is validated, **grounding-checked** (every cited number must exist in the
+  evidence) and stored with model, confidence and grounding ratio. The model never produces executable SQL.
+* **Ops console (Databricks App)** – pipeline health and record accounting, incident queue, evidence, AI explanation,
+  **dry run (safe test mode) → named approval → deterministic execution**, append-only audit trail, record tracer.
+* **AI/BI dashboard** – pipeline health, data quality, anomalies & incidents, business impact.
+
+## 3. Results (from the runs in the workspace)
+
+| Evidence | Result |
+|---|---|
+| Unit tests | 26 passed – [`docs/evidence/unit_tests.txt`](docs/evidence/unit_tests.txt) |
+| Anomaly model (132 history batches, 5 planted anomalies) | robust z: precision 1.0, recall 1.0, F1 1.0 · IsolationForest: precision 0.625, recall 1.0 – [`docs/evidence/model_evaluation.md`](docs/evidence/model_evaluation.md) |
+| Backfill (33 days, 36,773 records) | row conservation true for all 132 files; Gold published for 33 dates |
+| Day 1 (happy path, Databricks Job) | see [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) |
+| Day 2 (injected faults) | see [`docs/evidence/run_evidence.md`](docs/evidence/run_evidence.md) |
+
+## 4. Setup (≈10 minutes)
+
+Prerequisites: Databricks CLI ≥ 0.250 with a profile for the workspace, Python 3.11+, a Unity Catalog catalog you can
+write to, a serverless SQL warehouse, and access to a foundation model via `ai_query`.
+
+```powershell
+# 1. Python environment
+uv venv .venv --python 3.12 ; .venv\Scripts\activate ; uv pip install -r requirements.txt
+#    (or: python -m venv .venv && pip install -r requirements.txt)
+
+# 2. Point the metadata at your workspace: config/sources.yml -> factory.catalog / warehouse_id / landing_root
+$env:DATABRICKS_CONFIG_PROFILE = "hackathon"
+
+# 3. Create schemas, landing volume, ops tables and sync the metadata registry
+python tif.py setup
+
+# 4. (optional) regenerate the sample feeds from samples.wanderbricks – committed copies already exist in data/generated
+python data_gen/generate_feeds.py --profile hackathon
+
+# 5. Deploy the serverless job and the ops console
+databricks bundle deploy -t dev -p hackathon
+.\scripts\deploy_app.ps1 -Profile hackathon      # or run locally: streamlit run app/app.py
+```
+
+## 5. Demo walkthrough (reproduces everything)
+
+```powershell
+# History: 33 days incl. 5 planted anomalies -> baseline for the anomaly model
+python tif.py deliver --stage history
+python tif.py run --mode backfill --as-of 2026-12-17T06:00:00 --no-ai
+python tif.py evaluate                                   # precision / recall vs planted labels
+
+# Day 1 - happy path (as a Databricks Job on serverless compute)
+python tif.py deliver --stage day1
+databricks bundle run tif_factory -t dev -p hackathon --params "mode=daily,as_of=2026-12-18T06:00:00"
+
+# Day 2 - the bad day: invalid values, duplicate batch resend, schema drift (feed v2), late & out-of-order events,
+#          missing reference extract (dependency), delayed payments file (freshness), transient 503 (retried)
+python tif.py deliver --stage day2
+databricks bundle run tif_factory -t dev -p hackathon --params "mode=daily,as_of=2026-12-19T06:00:00,inject_transient=booking_updates:after_copy"
+
+# Review in the app: incidents -> evidence -> AI explanation -> dry run -> approve
+#   e.g. APPROVE_SCHEMA_CHANGE (booking_updates) and REPLAY_QUARANTINE_WITH_FIX (STATUS_TYPO_CONFIRMD)
+
+# Recovery: the withheld files land late; the factory releases held Gold dates and re-validates the replay batch
+python tif.py deliver --stage day2_late
+databricks bundle run tif_factory -t dev -p hackathon --params "mode=daily,as_of=2026-12-19T09:00:00"
+
+# Trace any booking from landing file to Gold
+python tif.py trace --booking-id <id>
+python tif.py status
+```
+
+## 6. Mapping to the DE-017 brief
+
+| Requirement | Where |
+|---|---|
+| Metadata-driven, reusable ingestion | `config/sources.yml`, `src/factory/sqlgen.py` (no per-source code), registry tables `ops.source_registry`, `ops.dq_rule_registry` |
+| ≥ 2 formats / feeds | CSV, NDJSON, Parquet – 4 feeds |
+| Raw evidence retained | Bronze (raw strings + file lineage), landing files untouched, quarantine keeps raw payload |
+| Bronze / Silver / Gold responsibilities | `docs/architecture.md` §3 |
+| Incremental processing | `COPY INTO` file tracking + pending-batch commits (`ops.batch_commits`), Gold `REPLACE WHERE` for touched dates |
+| Schema, completeness, uniqueness, freshness, reconciliation checks | `ops.dq_results` (dimension column), `engine._write_dq_results`, `engine.freshness_check`, Gold reconciliation |
+| Normal records, late arrivals, duplicates, malformed values, evolving source | `data_gen/generate_feeds.py`, `data/generated/labels.json` |
+| Safe retries, idempotency, avoid silent data loss | `errors.run_with_retry` (TRANSIENT only), sequence-guarded `MERGE`, row conservation, `--inject-transient booking_updates:after_copy` demo |
+| Distinguish transient vs source-data vs dependency | `errors.classify_error`, `ops.step_runs.error_class`, incident `error_class` |
+| Affected records / datasets | `ops.record_ledger`, `silver.quarantine`, `ops.batch_metrics`, `ops.gold_publish_state`, record tracer |
+| Anomaly / risk score with explained inputs + evaluation | `src/factory/anomaly.py`, `ops.anomaly_scores.top_features`, `docs/evidence/model_evaluation.md`, `incidents.risk_score` |
+| AI summary + next action grounded in run evidence | `src/factory/incidents.py` (`ai_query`, validation, grounding ratio), `ops.ai_calls` |
+| Controlled approval / safe test mode for data-changing actions | `src/factory/actions.py`, `ops.action_audit`, app "dry run → approve" |
+| BI view: health, quality, affected records, business impact | AI/BI dashboard |
+| Structured logs, error handling, run status | `ops.run_log`, `ops.step_runs`, `ops.pipeline_runs` |
+
+## 7. Responsible AI
+
+* AI is used only where language helps (explaining an incident); detection is deterministic and statistical.
+* The prompt contains a bounded evidence JSON (no free text from sources beyond values, no PII – data is synthetic),
+  and instructs the model to treat evidence as data, cite figures and state causes as hypotheses.
+* Output is validated (allow-listed action, error-class enum, confidence clamp) and grounding-checked; non-allow-listed
+  actions are replaced by the deterministic recommendation and flagged.
+* Nothing the model returns is executed. Data-changing actions require a dry run and a named approver; every event is
+  appended to `ops.action_audit` with table versions for rollback.
+* Cost control: one call per incident (max 8 per run), calls logged in `ops.ai_calls`.
+
+## 8. Assumptions
+
+* Files arrive in a UC Volume (controlled file exchange); the partner event stream is simulated as NDJSON micro-batches.
+  The same metadata could drive Auto Loader / Lakeflow Declarative Pipelines in production.
+* Daily business-date files; the run's `as_of` simulates the scheduler clock so freshness SLAs are reproducible.
+* Booking amounts are USD; refunds are negative payments; reference extracts cover properties booked that day and Gold
+  for a date is published only after that date's extract has landed.
+* The anomaly baseline is 33 days of synthetic history with 5 planted anomalies; evaluation is a sanity check, not a
+  production-grade validation.
+
+## 9. Limitations and next steps
+
+* Approved schema changes apply to batches processed after approval (Bronze keeps earlier values; a backfill action
+  would re-process them).
+* Single-writer design (`max_concurrent_runs: 1` + run lock); per-source parallelism via Jobs `for_each` is a next step.
+* Alerting is in-app/dashboard; SQL Alerts / Slack notifications on P1 incidents would be added next.
+* COPY INTO is ideal for this bounded batch-file workload; very high file volumes would move to Auto Loader.
+
+## 10. Prior art that inspired us
+
+Databricks Labs **SDP-META** (formerly DLT-META) for per-source onboarding metadata, **DQX** for named checks with
+criticality and planted-anomaly evaluation, the Lakeflow **quarantine pattern**, Databricks **app-templates**
+(Streamlit + SQL warehouse, append-only approval log) and the **Wanderbricks** sample dataset. Practitioner threads on
+r/databricks (schema evolution, safe re-runs, expectation notifications) and LinkedIn (threshold-aware DQ gates) shaped
+the reconciliation-first design. All code here is our own.
